@@ -6,7 +6,8 @@ signal connection_changed(connected: bool)
 signal auth_failed
 signal replaced
 const SETTINGS := "user://combatentes.cfg"
-var server_url := "http://localhost:3000"
+var server_url := ""
+var custom_url := ""
 var token := ""
 var username := ""
 var connected := false
@@ -17,18 +18,35 @@ var retry_delay := 1.0
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
-		server_url = cfg.get_value("server", "url", server_url)
+		custom_url = AppConfig.normalize_url(str(cfg.get_value("server", "custom_url", "")))
 		token = cfg.get_value("session", "token", "")
 		username = cfg.get_value("session", "username", "")
+	server_url = custom_url if custom_url != "" else AppConfig.default_server_url()
 func _save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("server", "url", server_url)
+	cfg.set_value("server", "custom_url", custom_url)
 	cfg.set_value("session", "token", token)
 	cfg.set_value("session", "username", username)
 	cfg.save(SETTINGS)
-func set_server_url(value: String) -> void:
-	server_url = value.strip_edges().trim_suffix("/")
+# Salva um endereço personalizado. Retorna false se o endereço for inválido.
+# Trocar de servidor encerra a sessão, pois o token só vale no servidor que o emitiu.
+func set_server_url(value: String) -> bool:
+	var url := AppConfig.normalize_url(value)
+	if url == "":
+		return false
+	if url != server_url:
+		logout()
+	custom_url = "" if url == AppConfig.default_server_url() else url
+	server_url = url
 	_save()
+	return true
+func reset_server_url() -> void:
+	set_server_url(AppConfig.default_server_url())
+func is_default_server() -> bool:
+	return custom_url == ""
+func websocket_url() -> String:
+	var rest := server_url.substr(server_url.find("://") + 3)
+	return ("wss://" if server_url.begins_with("https") else "ws://") + rest + "/ws?token=" + token.uri_encode()
 func has_session() -> bool:
 	return token != ""
 func logout() -> void:
@@ -39,7 +57,7 @@ func logout() -> void:
 # Retorna {"ok": bool, "message": String}.
 func authenticate(path: String, user: String, password: String) -> Dictionary:
 	var req := HTTPRequest.new()
-	req.timeout = 10.0
+	req.timeout = 70.0 # o plano gratuito do Render leva cerca de 1 min para acordar
 	add_child(req)
 	var body := JSON.stringify({"username": user, "password": password})
 	if req.request(server_url + path, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body) != OK:
@@ -70,7 +88,7 @@ func close_socket() -> void:
 func _connect() -> void:
 	socket = WebSocketPeer.new()
 	socket.heartbeat_interval = 15.0
-	socket.connect_to_url(server_url.replace("http", "ws") + "/ws?token=" + token.uri_encode())
+	socket.connect_to_url(websocket_url())
 func send(msg: Dictionary) -> bool:
 	if socket == null or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return false

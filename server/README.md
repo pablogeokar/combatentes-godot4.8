@@ -120,3 +120,12 @@ health check `/health`). No Render: *New > Blueprint*, aponte para o repositóri
 Depois, no jogo, use `https://<seu-servico>.onrender.com` no campo "Servidor" (o cliente conecta por `wss`).
 No plano free o serviço hiberna após 15 min sem tráfego e derruba as conexões; partidas em andamento são
 retomadas do banco quando ele acorda.
+
+## Endereço do servidor no cliente (DEBUG)
+
+`core/app_config.gd` define o servidor padrão: `DEBUG=false` usa `https://combatentes.onrender.com` e
+`DEBUG=true` usa `http://localhost:3000`. No editor e no desktop, a variável de ambiente tem prioridade
+(`DEBUG=true godot --path .`). Em builds exportados (Web, iOS, macOS pelo Finder) não há variável de ambiente
+em tempo de execução: altere a constante `DEBUG` antes de exportar. Dentro do jogo, *Configurações* mostra o
+endereço, permite editá-lo (por exemplo para o IP do Mac no iPhone) e restaurar o padrão. Trocar de servidor
+encerra a sessão.

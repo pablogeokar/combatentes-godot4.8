@@ -18,7 +18,12 @@ var stack: VBoxContainer
 var status: Label
 var username_edit: LineEdit
 var password_edit: LineEdit
-var server_edit: LineEdit
+var server_note: Label
+var settings_edit: LineEdit
+var settings_note: Label
+var edit_button: Button
+var reset_button: Button
+var editing := false
 var login_button: Button
 var register_button: Button
 var lobby_title: Label
@@ -131,6 +136,7 @@ func _ready() -> void:
 	_build_home()
 	_build_login()
 	_build_lobby()
+	_build_settings()
 	status = _label("", 16, Color("#ff9d92"))
 	status.custom_minimum_size = Vector2(0, 24)
 	stack.add_child(status)
@@ -171,13 +177,15 @@ func _layout() -> void:
 	card.position = origin + (Vector2(20, 382) if stacked else Vector2(604, (layout.y - height) / 2)) * factor
 
 func _show(id: String) -> void:
-	plate.text = {"home": "MENU PRINCIPAL", "login": "ACESSO ONLINE", "lobby": "SALA DE ESPERA"}[id]
+	plate.text = {"home": "MENU PRINCIPAL", "login": "ACESSO ONLINE", "lobby": "SALA DE ESPERA", "settings": "CONFIGURAÇÕES"}[id]
 	for key in screens:
 		screens[key].visible = key == id
 	_say("")
 	_layout()
-	if id == "login":
-		server_edit.text = Network.server_url
+	if id == "settings":
+		_refresh_settings()
+	elif id == "login":
+		server_note.text = "Servidor: " + Network.server_url
 		username_edit.text = Network.username
 		password_edit.text = ""
 		(password_edit if username_edit.text != "" else username_edit).grab_focus()
@@ -200,6 +208,9 @@ func _build_home() -> void:
 	var online := _button("Jogar online")
 	online.pressed.connect(_open_online)
 	home.add_child(online)
+	var settings := _button("Configurações")
+	settings.pressed.connect(_show.bind("settings"))
+	home.add_child(settings)
 	var quit := _button("Sair")
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	home.add_child(quit)
@@ -215,9 +226,10 @@ func _open_online() -> void:
 # ---------- Login ----------
 func _build_login() -> void:
 	var login := _screen("login")
-	login.add_child(_label("Servidor", 14, MUTED, false, false))
-	server_edit = _edit("http://localhost:3000")
-	login.add_child(server_edit)
+	server_note = _label("", 13, MUTED, false, false)
+	server_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	server_note.autowrap_mode = TextServer.AUTOWRAP_OFF
+	login.add_child(server_note)
 	login.add_child(_label("Conta", 14, MUTED, false, false))
 	username_edit = _edit("Usuário (3 a 20: letras, números ou _)")
 	username_edit.max_length = 20
@@ -250,8 +262,7 @@ func _submit(path: String) -> void:
 	busy = true
 	login_button.disabled = true
 	register_button.disabled = true
-	_say("Conectando...", true)
-	Network.set_server_url(server_edit.text)
+	_say("Conectando ao servidor... Na primeira vez pode levar até 1 minuto.", true)
 	var result: Dictionary = await Network.authenticate(path, user, password_edit.text)
 	busy = false
 	login_button.disabled = false
@@ -262,6 +273,51 @@ func _submit(path: String) -> void:
 		_show("lobby")
 	else:
 		_say(result.message)
+# ---------- Configurações ----------
+func _build_settings() -> void:
+	var page := _screen("settings")
+	page.add_child(_label("Servidor", 14, MUTED, false, false))
+	settings_edit = _edit("https://seu-servidor.com")
+	settings_edit.editable = false
+	settings_edit.text_submitted.connect(func(_t: String) -> void: _toggle_edit())
+	page.add_child(settings_edit)
+	settings_note = _label("", 14, MUTED, false, false)
+	page.add_child(settings_note)
+	edit_button = _button("Editar", true)
+	edit_button.pressed.connect(_toggle_edit)
+	page.add_child(edit_button)
+	reset_button = _button("Restaurar padrão")
+	reset_button.pressed.connect(func() -> void:
+		Network.reset_server_url()
+		_refresh_settings()
+		_say("Servidor padrão restaurado.", true)
+	)
+	page.add_child(reset_button)
+	var back := _button("Voltar")
+	back.pressed.connect(_show.bind("home"))
+	page.add_child(back)
+func _refresh_settings() -> void:
+	editing = false
+	settings_edit.editable = false
+	settings_edit.text = Network.server_url
+	edit_button.text = "Editar"
+	reset_button.disabled = Network.is_default_server()
+	var origin := "local (modo debug)" if AppConfig.is_debug() else "produção"
+	settings_note.text = "Padrão: " + origin if Network.is_default_server() else "Endereço personalizado. O padrão é " + AppConfig.default_server_url()
+func _toggle_edit() -> void:
+	if not editing:
+		editing = true
+		settings_edit.editable = true
+		settings_edit.grab_focus()
+		settings_edit.caret_column = settings_edit.text.length()
+		edit_button.text = "Salvar"
+		_say("")
+		return
+	if not Network.set_server_url(settings_edit.text):
+		_say("Endereço inválido. Use http:// ou https://.")
+		return
+	_refresh_settings()
+	_say("Servidor salvo. Entre novamente na sua conta.", true)
 # ---------- Lobby ----------
 func _build_lobby() -> void:
 	var lobby := _screen("lobby")

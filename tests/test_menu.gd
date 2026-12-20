@@ -30,9 +30,27 @@ func run() -> void:
 	check(menu.room_label.visible and menu.room_label.text.contains("ABCDE"), "mostra código da sala")
 	menu._on_message({"type": "queue", "status": "waiting"})
 	check(menu.searching, "fila")
+	check(AppConfig.normalize_url(" https://x.com/ ") == "https://x.com" and AppConfig.normalize_url("x.com") == "", "valida endereço")
+	check(root.get_node("Network").server_url == AppConfig.default_server_url() and root.get_node("Network").is_default_server(), "servidor padrão")
+	menu._show("settings")
+	check(not menu.settings_edit.editable and menu.settings_edit.text == root.get_node("Network").server_url, "servidor só leitura")
+	menu._toggle_edit()
+	check(menu.settings_edit.editable, "editar libera o campo")
+	menu.settings_edit.text = "isso não é url"
+	menu._toggle_edit()
+	check(menu.editing and menu.status.text.contains("inválido"), "rejeita endereço inválido")
+	menu.settings_edit.text = "http://192.168.0.10:3000/"
+	menu._toggle_edit()
+	check(root.get_node("Network").server_url == "http://192.168.0.10:3000" and not menu.editing and not menu.settings_edit.editable, "salva endereço")
+	check(root.get_node("Network").websocket_url().begins_with("ws://192.168.0.10:3000/ws?token="), "ws para http")
+	menu.reset_button.pressed.emit()
+	check(root.get_node("Network").server_url == AppConfig.default_server_url() and root.get_node("Network").is_default_server(), "restaura padrão")
+	root.get_node("Network").server_url = "https://combatentes.onrender.com"
+	check(root.get_node("Network").websocket_url().begins_with("wss://combatentes.onrender.com/ws"), "wss para https")
+	root.get_node("Network").server_url = AppConfig.default_server_url()
 	for dims in [Vector2i(390, 844), Vector2i(844, 390), Vector2i(1280, 800)]:
 		root.size = dims
-		for page in ["home", "login", "lobby"]:
+		for page in ["home", "login", "lobby", "settings"]:
 			menu._show(page)
 			await process_frame
 			await process_frame

@@ -20,7 +20,7 @@ func _initialize() -> void:
 func run() -> void:
 	var net := root.get_node("Network")
 	var game := root.get_node("GameManager")
-	net.set_server_url("http://127.0.0.1:3100")
+	net.server_url = "http://127.0.0.1:3100"
 	var name := "godot_" + str(randi() % 1000000)
 	var auth: Dictionary = await net.authenticate("/auth/register", name, "senha-segura-1")
 	check(auth.ok, "registro")
