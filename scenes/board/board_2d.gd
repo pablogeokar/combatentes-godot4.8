@@ -32,7 +32,7 @@ func refresh() -> void:
 	for cell in game.board.grid:
 		var view: PieceView = PIECE.instantiate()
 		$Units.add_child(view)
-		view.setup(game.board.grid[cell], game.phase == game.Phase.GAME_OVER)
+		view.setup(game.board.grid[cell])
 		view.position = (ORIGIN + Vector2(cell) * STEP + Vector2(3, 2)).round()
 		if cell == game.selected or cell in moves:
 			var frame := view.get_theme_stylebox("panel") as StyleBoxFlat

@@ -55,21 +55,136 @@ func rules() -> void:
 	check(b.check_game_over() == BoardLogic.DRAW, "bloqueio simultâneo")
 
 func mouse(cell: Vector2i, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	press_at(Vector2(83, 83) + Vector2(cell) * 70.4, button)
+
+func press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
-	event.position = Vector2(83, 83) + Vector2(cell) * 70.4
+	event.position = point
 	event.button_index = button
 	event.pressed = true
 	root.push_input(event, true)
 	event.pressed = false
 	root.push_input(event, true)
 
+func strategy() -> void:
+	var b := BoardLogic.new()
+	var ai := OpponentAI.new()
+	for level in OpponentAI.Level.values():
+		ai.level = level
+		b = BoardLogic.new()
+		for i in 12:
+			ai.deploy(b)
+			var flag := Vector2i(-1, -1)
+			for pos in b.grid:
+				if b.grid[pos].special_type == P.FLAG:
+					flag = pos
+			check(flag.y == 0 and b.grid.size() == 40 and b.can_move(RED), "formação defensiva")
+			var guarded := true
+			for direction: Vector2i in OpponentAI.DIRECTIONS:
+				var neighbor := flag + direction
+				if b.is_in_bounds(neighbor):
+					guarded = guarded and b.grid[neighbor].special_type == P.BOMB
+			check(guarded, "barreira de bombas")
+			check(b.grid[flag + 2 * Vector2i.DOWN].special_type == P.COLONEL, "guarda")
+		for i in 9:
+			var survivor := PieceData.new(P.CAPTAIN, BLUE, i)
+			var scout := PieceData.new(P.SCOUT, RED)
+			ai.observe(scout, survivor, Vector2i.ZERO, b.resolve_combat(scout, survivor))
+		check(ai.known.size() == mini(9, OpponentAI.MEMORY_SIZE[level]), "limite de memória")
+		ai.deploy(b)
+		check(ai.known.is_empty() and ai.moved.is_empty(), "nova partida")
+		b.grid.clear()
+		b.grid[Vector2i.ZERO] = PieceData.new(P.FLAG, RED)
+		b.grid[Vector2i(0, 2)] = PieceData.new(P.COLONEL, RED)
+		b.grid[Vector2i(0, 1)] = PieceData.new(P.MINER)
+		b.grid[Vector2i(9, 7)] = PieceData.new(P.GENERAL, RED)
+		b.grid[Vector2i(9, 8)] = PieceData.new(P.SPY)
+		check(ai.choose(b)[1] == Vector2i(0, 1), "intercepta invasor")
+	b.grid.clear()
+	var marshal := PieceData.new(P.MARSHAL)
+	var red := PieceData.new(P.CAPTAIN, RED)
+	ai.observe(marshal, red, Vector2i(4, 6), b.resolve_combat(marshal, red))
+	ai.observe(marshal, null, Vector2i(4, 5), {})
+	b.grid[Vector2i.ZERO] = PieceData.new(P.FLAG, RED)
+	b.grid[Vector2i(4, 4)] = marshal
+	b.grid[Vector2i(4, 3)] = PieceData.new(P.GENERAL, RED)
+	b.grid[Vector2i(5, 4)] = PieceData.new(P.SPY, RED)
+	check(ai.choose(b) == [Vector2i(5, 4), Vector2i(4, 4)], "espia o Marechal após movimento")
+	var spy := b.grid[Vector2i(5, 4)]
+	ai.observe(spy, marshal, Vector2i(5, 4), b.resolve_combat(spy, marshal))
+	check(not ai.known.has(marshal), "esquece eliminados")
+	seed(110)
+	var move := ai.choose(b)
+	b.grid[Vector2i(4, 4)] = PieceData.new(P.BOMB)
+	seed(110)
+	check(ai.choose(b) == move, "trocar patente oculta não altera decisão")
+	var bomb := b.grid[Vector2i(4, 4)]
+	ai.observe(red, bomb, Vector2i(4, 3), b.resolve_combat(red, bomb))
+	b.grid[Vector2i(4, 3)] = PieceData.new(P.MINER, RED)
+	check(ai.choose(b) == [Vector2i(4, 3), Vector2i(4, 4)], "desarma bomba memorizada")
+	b.grid.clear()
+	ai.known.clear()
+	ai.recent.clear()
+	b.grid[Vector2i(9, 0)] = PieceData.new(P.FLAG, RED)
+	b.grid[Vector2i(2, 3)] = PieceData.new(P.MINER, RED)
+	b.grid[Vector2i(2, 6)] = PieceData.new(P.FLAG)
+	for step in 5:
+		var route := ai.choose(b)
+		check(route[1] in b.get_valid_moves(route[0]), "passo legal no desvio")
+		var result := {}
+		if b.grid.has(route[1]):
+			result = b.resolve_combat(b.grid[route[0]], b.grid[route[1]])
+		ai.observe(b.grid[route[0]], b.grid.get(route[1]), route[0], result)
+		b.apply_move(route[0], route[1], result)
+	check(b.grid[Vector2i(2, 6)].team == RED, "contorna lago em cinco passos")
+	ai.recent.clear()
+	b.grid.clear()
+	b.grid[Vector2i(9, 0)] = PieceData.new(P.FLAG, RED)
+	b.grid[Vector2i(4, 3)] = PieceData.new(P.CAPTAIN, RED)
+	b.grid[Vector2i(4, 5)] = marshal
+	ai.observe(marshal, red, Vector2i(4, 6), b.resolve_combat(marshal, red))
+	check(ai.choose(b)[1] != Vector2i(4, 4), "evita contra-ataque conhecido")
+	randomize()
+
+func concealment(main: Node, game: Node) -> void:
+	var b: BoardLogic = game.board
+	b.grid.clear()
+	var red := PieceData.new(P.GENERAL, RED)
+	var dest := Vector2i(4, 6)
+	b.grid[dest] = PieceData.new(P.CAPTAIN)
+	b.grid[Vector2i(4, 5)] = red
+	b.grid[Vector2i(9, 9)] = PieceData.new(P.FLAG)
+	b.grid[Vector2i(0, 0)] = PieceData.new(P.FLAG, RED)
+	b.grid[Vector2i(1, 7)] = PieceData.new(P.SPY)
+	game.start()
+	game.turn = RED
+	game.request_move(Vector2i(4, 5), dest)
+	await create_timer(2.35).timeout
+	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
+	check("General" not in game.history[0], "diário sem patente")
+	var hidden := false
+	for view in main.get_node("Board2D/Units").get_children():
+		if view.data == red:
+			hidden = view.get_node("Fog").visible and not view.get_node("Badge").visible and not view.get_node("Portrait").visible
+	check(hidden, "ficha oculta depois do duelo")
+	mouse(dest, MOUSE_BUTTON_RIGHT)
+	check(red.suspicion == 1, "pode marcar sobrevivente")
+	game.reset()
+
 func run() -> void:
 	create_timer(10).timeout.connect(func() -> void: quit(2))
 	rules()
+	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
 	await process_frame
 	var game = root.get_node("GameManager")
+	press_at(Vector2(1180, 465))
+	check(game.ai.level == OpponentAI.Level.HARD, "seletor difícil")
+	await concealment(main, game)
+	check(game.ai.level == OpponentAI.Level.HARD, "mantém dificuldade")
+	press_at(Vector2(870, 465))
+	check(game.ai.level == OpponentAI.Level.EASY, "seletor fácil")
 	var b: BoardLogic = game.board
 	var a := Vector2i(0, 6)
 	var c := Vector2i(1, 6)
@@ -100,4 +215,6 @@ func run() -> void:
 	game.reset()
 	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "reinício")
 	print(checks, " verificações, ", failures, " falhas")
+	main.queue_free()
+	await create_timer(0.2).timeout
 	quit(1 if failures else 0)

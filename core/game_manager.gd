@@ -8,6 +8,7 @@ const BLUE := PieceData.Team.BLUE
 const RED := PieceData.Team.RED
 const NONE := Vector2i(-1, -1)
 var board := BoardLogic.new()
+var ai := OpponentAI.new()
 var phase := Phase.SETUP
 var turn := BLUE
 var selected := NONE
@@ -20,7 +21,7 @@ var flag_captured := false
 
 func reset() -> void:
 	board = BoardLogic.new()
-	board.deploy(RED)
+	ai.deploy(board)
 	turn = BLUE
 	phase = Phase.SETUP
 	ply = 0
@@ -47,7 +48,7 @@ func click(pos: Vector2i, right: bool) -> void:
 		return
 	var piece: PieceData = board.grid.get(pos)
 	if right:
-		if piece and piece.team == RED and not piece.is_revealed:
+		if piece and piece.team == RED:
 			piece.suspicion = (piece.suspicion + 1) % PieceData.MARKS.size()
 		else:
 			selected = NONE
@@ -89,14 +90,15 @@ func _commit(result: Dictionary) -> void:
 	var entry := "%s   %s → %s" % [side, square(selected), square(target)]
 	if not result.is_empty():
 		flag_captured = result.flag_captured
-		var outcome: String = "Empate" if result.tie else result.winner.name + " venceu"
-		if result.flag_captured:
+		var outcome := "Empate"
+		if flag_captured:
 			outcome = "Bandeira capturada"
-		elif result.bomb_disarmed:
-			outcome = "Bomba desarmada"
+		elif not result.tie:
+			outcome = "Azul venceu" if result.winner.team == BLUE else "Vermelho venceu"
 		entry += "   •   " + outcome
 	history.push_front(entry)
 	history.resize(mini(3, history.size()))
+	ai.observe(board.grid[selected], board.grid.get(target), selected, result)
 	board.apply_move(selected, target, result)
 	pending = {}
 	selected = NONE
@@ -113,24 +115,6 @@ func _ai(match_board: BoardLogic) -> void:
 	await get_tree().create_timer(0.65).timeout
 	if match_board != board or turn != RED or phase != Phase.PLAY:
 		return
-	var best := -INF
-	var origin := NONE
-	var destination := NONE
-	for pos in board.grid:
-		var unit := board.grid[pos]
-		if unit.team != RED:
-			continue
-		for move in board.get_valid_moves(pos):
-			var score := randf() * 3 + signi(move.y - pos.y)
-			var enemy: PieceData = board.grid.get(move)
-			if enemy:
-				score += 5
-				if enemy.is_revealed:
-					var outcome := board.resolve_combat(unit, enemy)
-					if not outcome.tie:
-						score += 6 if outcome.winner == unit else -12
-			if score > best:
-				best = score
-				origin = pos
-				destination = move
-	request_move(origin, destination)
+	var move := ai.choose(board)
+	if not move.is_empty():
+		request_move(move[0], move[1])

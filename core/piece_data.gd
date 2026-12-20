@@ -13,7 +13,6 @@ const MARKS := ["", "?", "Bomba", "Alto", "Baixo"]
 @export var id: int
 @export var team: Team
 @export var special_type: PieceType = PieceType.SPY
-@export var is_revealed := false
 var suspicion := 0
 var name: String:
 	get: return NAMES[special_type]

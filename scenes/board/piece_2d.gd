@@ -33,7 +33,7 @@ func setup(piece: PieceData, show_face := false) -> void:
 	$Badge.add_theme_stylebox_override("normal", badge)
 	$Marker.add_theme_stylebox_override("normal", badge)
 	$Marker.text = PieceData.MARKS[piece.suspicion]
-	_face(show_face or piece.team == PieceData.Team.BLUE or piece.is_revealed)
+	_face(show_face or piece.team == PieceData.Team.BLUE)
 
 func _face(front: bool) -> void:
 	$Portrait.visible = front

@@ -3,6 +3,9 @@
 [ext_resource type="Script" path="res://scenes/duel/duel_overlay.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/batalha.jpeg" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/board/piece_2d.tscn" id="3"]
+[ext_resource type="AudioStream" path="res://assets/sounds/tiro.wav" id="Shot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/explosao.wav" id="Explosion"]
+[ext_resource type="AudioStream" path="res://assets/sounds/desarme.wav" id="Disarm"]
 
 [node name="DuelOverlay" type="ColorRect"]
 visible = false
@@ -56,3 +59,18 @@ horizontal_alignment = 1
 offset_right = 1280.0
 offset_bottom = 800.0
 color = Color(1,0.91,0.74,0)
+
+[node name="Shot" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("Shot")
+bus = "SFX"
+volume_db = -3.0
+
+[node name="Explosion" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("Explosion")
+bus = "SFX"
+volume_db = 0.0
+
+[node name="Disarm" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("Disarm")
+bus = "SFX"
+volume_db = 2.0

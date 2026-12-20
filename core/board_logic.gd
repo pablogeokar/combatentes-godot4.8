@@ -77,8 +77,6 @@ func apply_move(from: Vector2i, to: Vector2i, result: Dictionary) -> void:
 	grid.erase(to)
 	if not result.tie:
 		var survivor: PieceData = result.winner
-		survivor.is_revealed = true
-		survivor.suspicion = 0
 		grid[to] = survivor
 
 func can_move(side: int) -> bool:

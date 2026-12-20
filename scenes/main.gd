@@ -18,6 +18,8 @@ var red: Label
 var info: Label
 var detail: Label
 var portrait: TextureRect
+var heading: Label
+var levels: Array[Button] = []
 var log_text: Label
 var legend: Label
 var action: Button
@@ -84,7 +86,21 @@ func _ready() -> void:
 	portrait.size = Vector2(112, 128)
 	info = label("", 142, 230, 292, 21, PAPER, true)
 	detail = label("", 142, 269, 283, 17, MUTED)
-	label("DIÁRIO DE CAMPO", 0, 400, 444, 15, GOLD, true)
+	heading = label("", 0, 393, 444, 15, GOLD, true)
+	var group := ButtonGroup.new()
+	for i in OpponentAI.LABELS.size():
+		var option := button(OpponentAI.LABELS[i], 427, false)
+		option.position.x = i * 151
+		option.size = Vector2(142, 44)
+		option.toggle_mode = true
+		option.button_group = group
+		option.add_theme_stylebox_override("pressed", box(GOLD, GOLD))
+		option.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		option.add_theme_stylebox_override("hover_pressed", box(GOLD.lightened(0.1), GOLD))
+		option.add_theme_color_override("font_pressed_color", INK)
+		option.add_theme_color_override("font_hover_pressed_color", INK)
+		option.pressed.connect(_set_level.bind(i))
+		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
 	label("Clique direito em um rival para marcar suspeitas.", 0, 577, 444, 16, MUTED)
 	legend = label("●   Movimento     ■   Ataque em vermelho\n\nA maior patente vence. Em caso de empate, ambas as peças saem do tabuleiro.", 0, 629, 444, 16, MUTED)
@@ -94,6 +110,11 @@ func _ready() -> void:
 	action.pressed.connect(_action)
 	GameManager.changed.connect(refresh)
 	GameManager.reset()
+
+func _set_level(level: OpponentAI.Level) -> void:
+	if GameManager.phase == GameManager.Phase.SETUP:
+		GameManager.ai.level = level
+		refresh()
 
 func _action() -> void:
 	if GameManager.phase == GameManager.Phase.SETUP:
@@ -116,7 +137,18 @@ func refresh() -> void:
 	action.disabled = setup and not game.board.can_move(game.BLUE)
 	action.text = "Nova partida" if over else "Libere uma saída" if action.disabled else "Iniciar partida"
 	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else "Vez da IA"]
+	heading.text = "DIFICULDADE DA IA" if setup else "DIÁRIO DE CAMPO    /    IA " + OpponentAI.LABELS[game.ai.level].to_upper()
+	for i in levels.size():
+		levels[i].visible = setup
+		levels[i].set_pressed_no_signal(i == game.ai.level)
+	log_text.position.y = 484 if setup else 434
 	log_text.text = "\n".join(game.history) if game.history else "Capture a bandeira vermelha ou deixe o rival sem movimentos. Os lagos bloqueiam a passagem."
+	if setup:
+		log_text.text = [
+			"Lembra 2 peças reveladas e arrisca mais nos ataques.",
+			"Lembra 6 peças reveladas e intercepta ameaças à bandeira.",
+			"Lembra todas as peças reveladas e antecipa contra-ataques."
+		][game.ai.level]
 	var piece: PieceData = game.board.grid.get(game.selected)
 	portrait.texture = preload("res://assets/carta.png")
 	info.text = "Organize suas tropas" if setup else "Ordens de marcha"

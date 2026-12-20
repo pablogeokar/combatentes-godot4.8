@@ -31,6 +31,12 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	tween.tween_property(blue, "position:x", 401.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.parallel().tween_property(red, "position:x", 655.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
+		if result.bomb_disarmed:
+			$Disarm.play()
+		elif defender.special_type == PieceData.PieceType.BOMB:
+			$Explosion.play()
+		else:
+			$Shot.play()
 		$Arena/Sparks.restart()
 		$Flash.color.a = 0.68
 		$Arena/Result.text = result.message

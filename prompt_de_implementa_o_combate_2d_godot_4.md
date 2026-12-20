@@ -53,7 +53,7 @@ Atue como um **Engenheiro de Jogos Sênior especialista em Godot 4 (GDScript)** 
 * Cada lado recebe 40 fichas. Da força 1 à 10, use respectivamente 1, 8, 5, 4, 4, 4, 3, 2, 1 e 1 fichas, mais 6 bombas e 1 bandeira.
 * Distribua os dois exércitos automaticamente. Permita ao Azul sortear de novo ou trocar duas fichas antes de começar. Exija uma saída válida para cada exército. Azul começa.
 * Use os identificadores 11 e 12 para os tipos Bomba e Bandeira. As forças são -1 e 0. Com scout_long_attack desligado, o Soldado ainda pode atacar a casa vizinha.
-* O sobrevivente permanece revelado. A bomba vencedora fica em sua casa. A suspeita acompanha a ficha até a revelação.
+* Ao terminar o duelo, esconda novamente a patente inimiga, inclusive no diário. A bomba vencedora fica em sua casa. A suspeita acompanha a ficha até ser removida manualmente ou a ficha sair do jogo.
 * A captura da bandeira tem prioridade. Sem jogadas legais, mesmo por bloqueio, o lado perde. Bloqueio simultâneo resulta em empate.
 * A IA só considera patentes adversárias reveladas. Mantenha a informação oculta também no diário.
 
@@ -65,7 +65,7 @@ Siga estritamente a separação entre **regras puras (lógica)** e **representa�
 res://
 ├── core/
 │   ├── game_manager.gd        # Autoload: gerencia fases (SETUP, PLAY, DUEL, GAME_OVER), turno atual e sinais globais
-│   ├── piece_data.gd          # Resource customizado: id, name, rank, team, is_movable, is_revealed, special_type
+│   ├── piece_data.gd          # Resource customizado: id, name, rank, team, is_movable, special_type
 │   └── board_logic.gd         # Classe pura (RefCounted): grid 10x10, lagos, validação de movimentos e resolução de duelos
 ├── scenes/
 │   ├── main.tscn              # Cena principal que conecta Board2D, HUD e DuelOverlay
@@ -105,7 +105,7 @@ res://
   * `Panel` / `NinePatchRect` (**Base/Moldura**) — muda cor conforme o `Team`.
   * `TextureRect` (**Retrato**) — pronto para receber o PNG da patente.
   * `Label` (**Badge de Patente**) — número (`10..1`), `B` ou `⚑`.
-  * `ColorRect` / `TextureRect` (**Verso / Fog**) — cobre retrato e número quando `is_revealed == false` e a peça é do oponente.
+  * `ColorRect` / `TextureRect` (**Verso / Fog**) — cobre retrato e número quando a peça é do oponente no tabuleiro.
   * `Label` (**Marcador de Suspeita**) — controlado pelo clique direito.
 * Inclua método `flip_reveal(revealed: bool)` com animação rápida de escala no eixo X usando `Tween`.
 
@@ -126,6 +126,6 @@ Implemente em etapas claras e testáveis, entregando o código completo de cada 
 1. **Etapa 1 — Núcleo de Regras:** `piece_data.gd`, `board_logic.gd` e `game_manager.gd`.
 2. **Etapa 2 — Visual do Tabuleiro e Fichas:** `piece_2d.tscn` + `piece_2d.gd` e `board_2d.tscn` + `board_2d.gd` (com *placeholders* coloridos caso os PNGs ainda não estejam carregados).
 3. **Etapa 3 — Resolução de Duelos e HUD:** `duel_overlay.tscn` + `duel_overlay.gd` e `main.tscn` integrando turnos e botão de "Auto-Posicionar".
-4. **Etapa 4 — Oponente IA Básico:** IA simples que posiciona peças, evita mover bombas e faz ataques válidos.
+4. **Etapa 4 — IA estratégica:** Proteja a bandeira com bombas e um guarda. Ofereça três níveis antes de começar. O Fácil memoriza 2 sobreviventes, o Médio 6 e o Difícil todos. No Difícil, planeje caminhos e avalie contra-ataques. A memória acompanha a ficha e é limpa a cada partida.
 
 Implemente e valide as quatro etapas na Godot 4.8. Registre res://core/game_manager.gd como GameManager em Projeto → Configurações do Projeto → Globais → Autoload. Configure res://scenes/main.tscn como cena principal. Execute os testes sem interface com `godot --headless --import` e `godot --headless --script res://tests/test_runner.gd`.
