@@ -1,0 +1,19 @@
+# Blueprint do Render: serviço web (Node). O Postgres é o Neon, informado em DATABASE_URL.
+services:
+  - type: web
+    name: combatentes-server
+    runtime: node
+    rootDir: server
+    plan: free            # no plano free o serviço hiberna após 15 min sem tráfego; use "starter" para jogar sem interrupções
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: HOST
+        value: 0.0.0.0
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false       # cole a connection string do Neon no painel do Render

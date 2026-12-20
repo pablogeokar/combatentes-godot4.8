@@ -111,3 +111,12 @@ tests/run_online.sh   # sobe servidor (porta 3100) + bot e roda o cliente de pon
 - `scripts/export_macos.sh` gera `build/macos/Combatentes.zip` (universal, assinatura ad-hoc). Em outro Mac, o
   Gatekeeper bloqueia o app: abra com botão direito > Abrir, ou rode `xattr -cr Combatentes.app`.
   Distribuir sem esse aviso exige certificado Developer ID e notarização.
+
+## Deploy no Render
+
+O `render.yaml` na raiz descreve o serviço (rootDir `server`, build `npm ci && npm run build`, start `npm start`,
+health check `/health`). No Render: *New > Blueprint*, aponte para o repositório e preencha `DATABASE_URL`
+(connection string do Postgres, p.ex. Neon). `JWT_SECRET` é gerado automaticamente. As migrações rodam ao iniciar.
+Depois, no jogo, use `https://<seu-servico>.onrender.com` no campo "Servidor" (o cliente conecta por `wss`).
+No plano free o serviço hiberna após 15 min sem tráfego e derruba as conexões; partidas em andamento são
+retomadas do banco quando ele acorda.
