@@ -1,5 +1,6 @@
 extends ColorRect
 
+const Art := preload("res://scenes/ui_art.gd")
 const WIN_MUSIC := preload("res://assets/sounds/comemoracao.mp3")
 const LOSS_MUSIC := preload("res://assets/sounds/derrota_fim.wav")
 @onready var board_music: AudioStream = $Music.stream
@@ -7,7 +8,6 @@ const LOSS_MUSIC := preload("res://assets/sounds/derrota_fim.wav")
 const GOLD := Color("#eac378")
 const PAPER := Color("#f4efde")
 const MUTED := Color("#b8c5bc")
-const INK := Color("#152222")
 const TIPS := [
 	"", "Vence o Marechal se atacar primeiro.", "Avança e ataca em linha reta, sem saltar obstáculos.",
 	"Desarma bombas ao atacar.", "Move uma casa na horizontal ou vertical.",
@@ -67,12 +67,7 @@ func button(value: String, y: int, primary: bool) -> Button:
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	item.add_theme_font_override("font", bold)
 	item.add_theme_font_size_override("font_size", 18)
-	var fill := GOLD if primary else Color("#263533")
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var tone := fill.lightened(0.14) if state == "hover" else fill.darkened(0.1) if state == "pressed" else fill
-		item.add_theme_stylebox_override(state, box(tone, GOLD if primary or state == "hover" else MUTED))
-		item.add_theme_color_override("font_" + state + "_color", INK if primary else PAPER)
-	item.add_theme_color_override("font_color", INK if primary else PAPER)
+	Art.button(item, primary)
 	return item
 
 func _fullscreen() -> bool:
@@ -109,18 +104,18 @@ func _ready() -> void:
 	follow.add_theme_color_override("font_pressed_color", GOLD)
 	follow.toggled.connect(func(active: bool) -> void: $Board2D.follow_moves = active)
 	$HUD.add_child(follow)
-	label("COMBATENTES", -2, 27, 450, 48, PAPER, true)
+	Art.wordmark($HUD, Rect2(57, 35, 330, 68))
 	menu_button = button("Menu", 0, false)
 	menu_button.name = "MenuButton"
-	menu_button.position = Vector2(244, 0)
-	menu_button.size = Vector2(62, 30)
+	menu_button.position = Vector2(233, 0)
+	menu_button.size = Vector2(78, 32)
 	menu_button.add_theme_font_size_override("font_size", 14)
 	menu_button.pressed.connect(leave)
 	status = label("", 0, 110, 288, 25, GOLD, true)
 	screen_button = button("", 109, false)
 	screen_button.name = "Fullscreen"
 	screen_button.position.x = 293
-	screen_button.add_theme_font_size_override("font_size", 15)
+	screen_button.add_theme_font_size_override("font_size", 13)
 	screen_button.size = Vector2(151, 38)
 	screen_button.tooltip_text = "F11 ou Alt + Enter para alternar. Esc para sair da tela cheia."
 	screen_button.pressed.connect(_toggle_screen)
@@ -133,7 +128,7 @@ func _ready() -> void:
 	$HUD.add_child(panel)
 	panel.position.y = 211
 	panel.size = Vector2(444, 160)
-	panel.add_theme_stylebox_override("panel", box(Color("#202f2e"), Color("#465550")))
+	panel.add_theme_stylebox_override("panel", box(Color("#24291f"), Color("#83744f")))
 	portrait = TextureRect.new()
 	$HUD.add_child(portrait)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -142,24 +137,26 @@ func _ready() -> void:
 	portrait.size = Vector2(112, 128)
 	info = label("", 142, 230, 292, 21, PAPER, true)
 	detail = label("", 142, 269, 283, 17, MUTED)
-	heading = label("", 0, 393, 444, 15, GOLD, true)
+	Art.image($HUD, Art.STRIP, Rect2(0, 372, 444, 55))
+	heading = label("", 77, 387, 290, 14, GOLD, true)
+	heading.size.y = 27
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var group := ButtonGroup.new()
 	for i in OpponentAI.LABELS.size():
-		var option := button(OpponentAI.LABELS[i], 427, false)
+		var option := button(OpponentAI.LABELS[i], 434, false)
 		option.position.x = i * 151
 		option.size = Vector2(142, 44)
 		option.toggle_mode = true
 		option.button_group = group
-		option.add_theme_stylebox_override("pressed", box(GOLD, GOLD))
-		option.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		option.add_theme_stylebox_override("hover_pressed", box(GOLD.lightened(0.1), GOLD))
-		option.add_theme_color_override("font_pressed_color", INK)
-		option.add_theme_color_override("font_hover_pressed_color", INK)
+		Art.button(option, false, true)
 		option.pressed.connect(_set_level.bind(i))
 		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
 	label("Clique direito em um rival para marcar suspeitas.", 0, 577, 444, 16, MUTED)
-	legend = label("●   Movimento     ■   Ataque em vermelho\n\nA maior patente vence. Em caso de empate, ambas as peças saem do tabuleiro.", 0, 629, 444, 16, MUTED)
+	legend = label("●   Movimento      ■   Ataque em vermelho\nPatentes iguais eliminam ambas as peças.", 0, 628, 444, 16, MUTED)
 	shuffle = button("Auto-Posicionar", 636, false)
 	shuffle.pressed.connect(GameManager.shuffle_blue)
 	action = button("Iniciar partida", 702, true)
@@ -329,17 +326,20 @@ func refresh() -> void:
 		action.text = "Clique para confirmar"
 	else:
 		action.text = "Desistir" if online else "Abandonar partida"
+	Art.button(action, setup or over)
 	var opponent := "ADVERSÁRIO" if not online else game.opponent_name.to_upper()
 	var turn_label := "Vez do adversário" if online else "Vez da IA"
+	status.add_theme_font_size_override("font_size", 19 if online and not setup else 25)
 	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else turn_label]
 	if online:
 		heading.text = "ADVERSÁRIO    /    " + opponent if setup else "DIÁRIO DE CAMPO    /    " + opponent
 	else:
 		heading.text = "DIFICULDADE DA IA" if setup else "DIÁRIO DE CAMPO    /    IA " + OpponentAI.LABELS[game.ai.level].to_upper()
+	heading.tooltip_text = heading.text
 	for i in levels.size():
 		levels[i].visible = setup and not online
 		levels[i].set_pressed_no_signal(i == game.ai.level)
-	log_text.position.y = 484 if setup and not online else 434
+	log_text.position.y = 491 if setup and not online else 434
 	log_text.text = "\n".join(game.history) if game.history else "Capture a bandeira vermelha ou deixe o rival sem movimentos. Os lagos bloqueiam a passagem."
 	if setup and online:
 		log_text.text = "Você enfrentará %s. Organize suas tropas e confirme o posicionamento. A partida começa quando os dois estiverem prontos." % game.opponent_name
@@ -391,5 +391,5 @@ func _online_summary(won: bool) -> String:
 func _draw() -> void:
 	if compact:
 		return
-	for y in [114, 215, 578]:
+	for y in [215, 578]:
 		draw_line(Vector2(808, y), Vector2(1252, y), Color("#465550"), 1)

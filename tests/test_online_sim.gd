@@ -101,5 +101,7 @@ func run() -> void:
 	await process_frame
 	check(main.get_node("EndScreen").visible and not main.get_node("EndScreen/Replay").visible, "tela de vitória sem revanche")
 	check(game.board.grid[Vector2i(0, 0)].special_type == 5, "exército revelado no fim")
+	main.queue_free()
+	await create_timer(0.25).timeout
 	print(checks, " verificações online simuladas, ", failures, " falhas")
 	quit(1 if failures else 0)

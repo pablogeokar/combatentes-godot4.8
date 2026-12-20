@@ -30,5 +30,15 @@ func run() -> void:
 	check(menu.room_label.visible and menu.room_label.text.contains("ABCDE"), "mostra código da sala")
 	menu._on_message({"type": "queue", "status": "waiting"})
 	check(menu.searching, "fila")
+	for dims in [Vector2i(390, 844), Vector2i(844, 390), Vector2i(1280, 800)]:
+		root.size = dims
+		for page in ["home", "login", "lobby"]:
+			menu._show(page)
+			await process_frame
+			await process_frame
+			var screen := root.get_visible_rect().grow(1)
+			check(screen.encloses(menu.card.get_global_rect()), "moldura dentro da tela " + page)
+			check(not menu.card.get_global_rect().intersects(menu.logo.get_global_rect()), "logo separada do painel " + page)
+			check(menu.card.get_global_rect().encloses(menu.stack.get_global_rect()), "controles dentro da moldura " + page)
 	print(checks, " verificações de menu, ", failures, " falhas")
 	quit(1 if failures else 0)

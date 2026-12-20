@@ -1,12 +1,17 @@
 extends Control
 # Menu principal, login e lobby. A interface é montada em código (como o HUD do jogo)
 # usando contêineres, então se adapta a qualquer tamanho de janela.
+const Art := preload("res://scenes/ui_art.gd")
+var logo: TextureRect
+var frame: NinePatchRect
+var plate: Label
+var card: Control
+var content: MarginContainer
+
 const MAIN := "res://scenes/main.tscn"
 const GOLD := Color("#eac378")
 const PAPER := Color("#f4efde")
 const MUTED := Color("#b8c5bc")
-const INK := Color("#152222")
-const FIELD := Color("#263533")
 var bold := SystemFont.new()
 var screens: Dictionary[String, Control] = {}
 var stack: VBoxContainer
@@ -52,16 +57,7 @@ func _button(text: String, primary := false) -> Button:
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	item.add_theme_font_override("font", bold)
 	item.add_theme_font_size_override("font_size", 18)
-	var fill := GOLD if primary else FIELD
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var tone := fill.lightened(0.14) if state == "hover" else fill.darkened(0.1) if state == "pressed" else fill
-		if state == "disabled":
-			tone = Color("#2a3433")
-		item.add_theme_stylebox_override(state, _style(tone, GOLD if primary or state in ["hover", "focus"] else MUTED))
-	item.add_theme_color_override("font_color", INK if primary else PAPER)
-	item.add_theme_color_override("font_hover_color", INK if primary else PAPER)
-	item.add_theme_color_override("font_pressed_color", INK if primary else PAPER)
-	item.add_theme_color_override("font_disabled_color", Color("#7d8a85"))
+	Art.button(item, primary)
 	return item
 func _edit(placeholder: String, secret := false) -> LineEdit:
 	var item := LineEdit.new()
@@ -86,28 +82,52 @@ func _ready() -> void:
 	bold.font_names = PackedStringArray(["Avenir Next", "Arial"])
 	bold.font_weight = 800
 	var back := ColorRect.new()
-	back.color = Color(0.066, 0.095, 0.095, 1)
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var material_map := ShaderMaterial.new()
+	material_map.shader = preload("res://scenes/menu/map.gdshader")
+	back.material = material_map
 	add_child(back)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	var card := PanelContainer.new()
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo = Art.image(self, Art.LOGO, Rect2())
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card = Control.new()
 	card.name = "Card"
-	card.custom_minimum_size = Vector2(460, 0)
-	card.add_theme_stylebox_override("panel", _style(Color("#202f2e"), Color("#465550")))
-	center.add_child(card)
-	var pad := MarginContainer.new()
-	pad.name = "Pad"
-	for side in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 28)
-	card.add_child(pad)
+	card.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
+	add_child(card)
+	var inset := ColorRect.new()
+	card.add_child(inset)
+	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inset.offset_left = 25
+	inset.offset_right = -25
+	inset.offset_top = 48
+	inset.offset_bottom = -21
+	inset.color = Color("#131914fa")
+	frame = NinePatchRect.new()
+	frame.texture = Art.FRAME
+	frame.patch_margin_top = 175
+	frame.patch_margin_bottom = 90
+	frame.patch_margin_left = 96
+	frame.patch_margin_right = 96
+	frame.scale = Vector2.ONE * 0.55
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(frame)
+	plate = _label("", 22, PAPER, true)
+	plate.position = Vector2(80, 34)
+	plate.size = Vector2(365, 42)
+	plate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	plate.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
+	plate.add_theme_constant_override("outline_size", 3)
+	card.add_child(plate)
+	content = MarginContainer.new()
+	content.position = Vector2(59, 108)
+	content.size.x = 407
+	card.add_child(content)
 	stack = VBoxContainer.new()
 	stack.name = "Stack"
-	stack.add_theme_constant_override("separation", 16)
-	pad.add_child(stack)
-	stack.add_child(_label("★   C O M A N D O    T Á T I C O", 14, GOLD, true))
-	stack.add_child(_label("COMBATENTES", 44, PAPER, true))
+	stack.add_theme_constant_override("separation", 10)
+	content.add_child(stack)
+	resized.connect(_layout)
+	content.minimum_size_changed.connect(_layout)
 	_build_home()
 	_build_login()
 	_build_lobby()
@@ -129,10 +149,33 @@ func _ready() -> void:
 	if screens["lobby"].visible:
 		Network.open_socket()
 		_refresh_lobby()
+func _layout() -> void:
+	var area := Rect2(Vector2.ZERO, size)
+	if OS.has_feature("mobile"):
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		if safe.has_area():
+			var ratio := size / Vector2(get_window().size)
+			area = Rect2(safe.position * ratio, safe.size * ratio)
+	var height := maxf(385, content.get_combined_minimum_size().y + 169)
+	content.size = Vector2(407, height - 169)
+	card.size = Vector2(525, height)
+	frame.size = card.size / frame.scale
+	var stacked := area.size.x < area.size.y
+	var layout := Vector2(565, height + 404) if stacked else Vector2(1160, maxf(540, height + 46))
+	var factor := minf(area.size.x / layout.x, area.size.y / layout.y)
+	var origin := area.get_center() - layout * factor / 2
+	logo.size = Vector2(484, 363) if stacked else Vector2(540, 405)
+	logo.scale = Vector2.ONE * factor
+	card.scale = logo.scale
+	logo.position = origin + (Vector2(40, 10) if stacked else Vector2(26, (layout.y - 405) / 2)) * factor
+	card.position = origin + (Vector2(20, 382) if stacked else Vector2(604, (layout.y - height) / 2)) * factor
+
 func _show(id: String) -> void:
+	plate.text = {"home": "MENU PRINCIPAL", "login": "ACESSO ONLINE", "lobby": "SALA DE ESPERA"}[id]
 	for key in screens:
 		screens[key].visible = key == id
 	_say("")
+	_layout()
 	if id == "login":
 		server_edit.text = Network.server_url
 		username_edit.text = Network.username
@@ -141,11 +184,13 @@ func _show(id: String) -> void:
 	elif id == "lobby":
 		_refresh_lobby()
 func _say(text: String, good := false) -> void:
+	status.visible = not text.is_empty()
 	status.text = text
 	status.add_theme_color_override("font_color", Color("#9be0a4") if good else Color("#ff9d92"))
 # ---------- Início ----------
 func _build_home() -> void:
 	var home := _screen("home")
+	home.add_theme_constant_override("separation", 14)
 	var offline := _button("Jogar contra a IA", true)
 	offline.pressed.connect(func() -> void:
 		GameManager.online = false
@@ -158,6 +203,9 @@ func _build_home() -> void:
 	var quit := _button("Sair")
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	home.add_child(quit)
+	for item in home.get_children():
+		item.custom_minimum_size.y = 66
+		item.add_theme_font_size_override("font_size", 22)
 func _open_online() -> void:
 	if Network.has_session():
 		Network.open_socket()

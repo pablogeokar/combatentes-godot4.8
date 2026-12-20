@@ -90,3 +90,15 @@ godot --headless --path . -s res://tests/test_online_sim.gd   # mensagens simula
 godot --headless --path . -s res://tests/test_menu.gd
 tests/run_online.sh   # sobe servidor (porta 3100) + bot e roda o cliente de ponta a ponta
 ```
+
+## Testar no iPhone
+
+1. `scripts/export_ios.sh` gera `build/ios/Combatentes.xcodeproj` (preset "iOS", bundle `com.pablogeokar.combatentes`,
+   time `KDZ8K7U9A7`, assinatura automática). Refaça a exportação sempre que mudar o jogo.
+2. Conecte o iPhone, ative o *Modo Desenvolvedor* (Ajustes > Privacidade e Segurança) e confie no Mac.
+3. `open build/ios/Combatentes.xcodeproj`, escolha o iPhone como destino e rode (Cmd+R). Na primeira vez o
+   Xcode registra o aparelho e cria o perfil. Depois, em Ajustes > Geral > VPN e Gerenciamento de Dispositivo,
+   confie no certificado de desenvolvedor.
+4. O servidor precisa ser acessível pela rede: rode `npm run dev` no Mac (escuta em `0.0.0.0`), deixe iPhone e
+   Mac na mesma Wi-Fi e, no campo "Servidor" do login, use `http://<IP do Mac>:3000` (veja com `ipconfig getifaddr en0`).
+   Aceite o aviso de "Rede local" no primeiro uso.

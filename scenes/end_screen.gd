@@ -8,6 +8,7 @@ var safe_rect := Rect2(0, 0, 1280, 800)
 var small := false
 var portrait_mode := false
 var won := false
+var online := false
 
 func fit_screen(area: Rect2, compact: bool, stacked: bool) -> void:
 	position = -get_parent().global_position
@@ -33,7 +34,7 @@ func _replay() -> void:
 
 func present(victory: bool, captured: bool, ply: int, difficulty: String, summary := "") -> void:
 	won = victory
-	var online := summary != ""
+	online = summary != ""
 	$Blocked.visible = not won and not captured and (not online or GameManager.end_reason == "no_moves")
 	var reason := "Você capturou a bandeira." if won else "Sua bandeira foi capturada."
 	if not captured:
@@ -52,7 +53,7 @@ func present(victory: bool, captured: bool, ply: int, difficulty: String, summar
 func _arrange() -> void:
 	$Art.texture = VICTORY if won else DEFEAT
 	$Art.size = Vector2(1280, 720)
-	if small and not won:
+	if (small or online) and not won:
 		# Leave out the illustration's printed controls on touch screens.
 		var crop := AtlasTexture.new()
 		crop.atlas = DEFEAT
@@ -83,31 +84,38 @@ func _arrange() -> void:
 		var h := 155 if portrait_mode else 82
 		replay = Rect2(32, y, 590, h)
 		menu = Rect2(658, y, 590, h)
+	if online and not small:
+		menu = Rect2(948, image_height + 12, 300, 56)
+	elif online:
+		menu.position.x = (1280 - menu.size.x) / 2
 	for button: Button in [$Replay, $Menu]:
 		var area := replay if button == $Replay else menu
 		button.scale = $Art.scale
 		area.position = start + area.position * factor
-		_configure(button, area, won or small, button == $Replay)
+		_configure(button, area, won or small or online, button == $Replay)
 		if small:
 			button.add_theme_font_size_override("font_size", 46 if portrait_mode else 32)
 
-func _configure(button: Button, area: Rect2, won: bool, primary: bool) -> void:
+func _configure(button: Button, area: Rect2, use_art: bool, primary: bool) -> void:
 	button.position = area.position
 	button.add_theme_font_size_override("font_size", 18)
 	button.size = area.size
-	var ink := Color("#142220") if primary else GOLD
-	var fill := GOLD if primary else Color("#243631")
-	for state in ["normal", "pressed", "hover", "focus"]:
+	if use_art:
+		preload("res://scenes/ui_art.gd").button(button, primary)
+		return
+	button.add_theme_constant_override("outline_size", 0)
+	# On desktop defeat the labels are part of the supplied illustration.
+	for state in ["normal", "pressed", "hover", "hover_pressed", "focus", "disabled"]:
 		var style := StyleBoxFlat.new()
 		style.set_corner_radius_all(8)
 		style.set_border_width_all(2)
-		style.border_color = GOLD if won or state != "normal" else Color.TRANSPARENT
-		style.bg_color = fill if won else Color.TRANSPARENT
+		style.border_color = GOLD if state != "normal" else Color.TRANSPARENT
+		style.bg_color = Color.TRANSPARENT
 		if state == "hover" or state == "pressed":
-			style.bg_color = fill.lightened(0.2) if won else Color("#38ffdb8a")
+			style.bg_color = Color("#38ffdb8a")
 		if state == "focus":
 			style.bg_color = Color.TRANSPARENT
 			style.border_color = Color.WHITE
 		button.add_theme_stylebox_override(state, style)
 		var key: String = "font_color" if state == "normal" else "font_" + state + "_color"
-		button.add_theme_color_override(key, ink if won else Color.TRANSPARENT)
+		button.add_theme_color_override(key, Color.TRANSPARENT)
