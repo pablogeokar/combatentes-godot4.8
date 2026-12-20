@@ -16,6 +16,7 @@ const TIPS := [
 	"Supera todas as patentes abaixo de 9.", "Vulnerável ao ataque do Espião e às bombas.",
 	"Imóvel. Só o Cabo Armeiro pode desarmá-la.", "Imóvel. Proteja sua bandeira para evitar a derrota."
 ]
+var screen_button: Button
 var status: Label
 var blue: Label
 var red: Label
@@ -68,6 +69,24 @@ func button(value: String, y: int, primary: bool) -> Button:
 	item.add_theme_color_override("font_color", INK if primary else PAPER)
 	return item
 
+func _fullscreen() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+func _sync_screen_button() -> void:
+	screen_button.text = "Sair da tela cheia" if _fullscreen() else "Tela cheia"
+
+func _toggle_screen() -> void:
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED if _fullscreen() else Window.MODE_FULLSCREEN
+	_sync_screen_button()
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed) or (event.keycode == KEY_ESCAPE and _fullscreen()):
+		get_viewport().set_input_as_handled()
+		_toggle_screen()
+
 func _ready() -> void:
 	bold.font_names = PackedStringArray(["Avenir Next", "Arial"])
 	bold.font_weight = 800
@@ -85,7 +104,16 @@ func _ready() -> void:
 	follow.toggled.connect(func(active: bool) -> void: $Board2D.follow_moves = active)
 	$HUD.add_child(follow)
 	label("COMBATENTES", -2, 27, 450, 48, PAPER, true)
-	status = label("", 0, 110, 444, 25, GOLD, true)
+	status = label("", 0, 110, 288, 25, GOLD, true)
+	screen_button = button("", 109, false)
+	screen_button.name = "Fullscreen"
+	screen_button.position.x = 293
+	screen_button.add_theme_font_size_override("font_size", 15)
+	screen_button.size = Vector2(151, 38)
+	screen_button.tooltip_text = "F11 ou Alt + Enter para alternar. Esc para sair da tela cheia."
+	screen_button.pressed.connect(_toggle_screen)
+	get_window().size_changed.connect(_sync_screen_button)
+	_sync_screen_button()
 	blue = label("", 0, 157, 220, 18, Color("#8fc8ff"), true)
 	red = label("", 218, 157, 226, 18, Color("#ff9d92"), true)
 	red.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

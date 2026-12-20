@@ -19,11 +19,10 @@ config/icon="res://icon.svg"
 
 window/size/viewport_width=1280
 window/size/viewport_height=800
-window/size/window_width_override=1152
-window/size/window_height_override=720
-
+window/size/mode=3
+window/size/resizable=true
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
 
 [gui]
 
@@ -38,6 +37,8 @@ joypads/ignore_joypad_on_unfocused_application=true
 3d/physics_engine="Jolt Physics"
 
 [rendering]
+
+environment/defaults/default_clear_color=Color(0.066, 0.095, 0.095, 1)
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"

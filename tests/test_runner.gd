@@ -59,7 +59,7 @@ func mouse(cell: Vector2i, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 
 func press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
-	event.position = point
+	event.position = root.get_node("Main").get_global_transform() * point
 	event.button_index = button
 	event.pressed = true
 	root.push_input(event, true)
@@ -221,7 +221,7 @@ func run() -> void:
 	var map := main.get_node("Board2D/Map") as TextureRect
 	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
-	check(main.get_node("HUD").get_global_position() == Vector2(808, 20), "HUD fixo")
+	check(main.get_node("HUD").get_global_position() == main.get_global_position() + Vector2(808, 20), "HUD fixo")
 	check(moving.position.y < initial.y and moving.position.y > initial.y - 70, "posição intermediária")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
