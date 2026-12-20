@@ -46,7 +46,8 @@ func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
 func _slide(view: PieceView, end: Vector2, duration: float, curved: bool) -> void:
 	var start := view.position
 	var side := (end - start).normalized().orthogonal() * 36.0 if curved else Vector2.ZERO
-	view.z_index = 2
+	# Raise the moving piece only among board pieces, below the duel overlay.
+	$Units.move_child(view, -1)
 	var frame := view.get_theme_stylebox("panel") as StyleBoxFlat
 	frame.border_color = GOLD
 	frame.shadow_size = 8

@@ -146,6 +146,13 @@ func strategy() -> void:
 	check(ai.choose(b)[1] != Vector2i(4, 4), "evita contra-ataque conhecido")
 	randomize()
 
+func check_duel_layers(main: Node, game: Node) -> void:
+	var board := main.get_node("Board2D") as Control
+	var attacker: PieceView = board.views[game.selected]
+	var overlay := main.get_node("DuelOverlay") as Control
+	check(overlay.visible and overlay.is_greater_than(board) and attacker.z_index <= overlay.z_index,
+		"duelo acima da ficha atacante")
+
 func concealment(main: Node, game: Node) -> void:
 	var b: BoardLogic = game.board
 	b.grid.clear()
@@ -161,6 +168,7 @@ func concealment(main: Node, game: Node) -> void:
 	game.request_move(Vector2i(4, 5), dest)
 	check(game.phase == game.Phase.MOVING, "aproximação vermelha")
 	await game.duel_started
+	check_duel_layers(main, game)
 	await game.changed
 	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
 	check("General" not in game.history[0], "diário sem patente")
@@ -221,13 +229,43 @@ func run() -> void:
 	mouse(Vector2i(0, 5))
 	mouse(Vector2i(0, 4))
 	await game.duel_started
+	check_duel_layers(main, game)
 	check(game.phase == game.Phase.DUEL and b.grid.size() == 4, "duelo pendente")
 	mouse(Vector2i(9, 9))
 	check(game.selected == Vector2i(0, 5), "bloqueio de entrada")
 	await create_timer(2.4).timeout
 	check(game.phase == game.Phase.GAME_OVER and game.winner == BLUE and b.grid.size() == 3, "captura")
-	game.reset()
-	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "reinício")
+	var ending := main.get_node("EndScreen") as Control
+	var music := main.get_node("Music") as AudioStreamPlayer
+	check(ending.visible and ending.get_node("Art").texture == preload("res://assets/tela_vitoria.jpeg"), "arte de vitória")
+	check(music.playing and music.stream == preload("res://assets/sounds/comemoracao.mp3"), "música de vitória")
+	press_at(Vector2(1110, 760))
+	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "menu após vitória")
+	check(not ending.visible and music.playing and music.stream == main.board_music, "música do tabuleiro")
+	game.start()
+	game.board.grid.clear()
+	game.board.grid[Vector2i.ZERO] = PieceData.new(P.FLAG, RED)
+	game.board.grid[Vector2i(0, 1)] = PieceData.new(P.SCOUT, RED)
+	game.board.grid[Vector2i(0, 2)] = PieceData.new(P.FLAG, BLUE)
+	game.board.grid[Vector2i(1, 2)] = PieceData.new(P.MAJOR, BLUE)
+	game.turn = RED
+	game.changed.emit()
+	game.request_move(Vector2i(0, 1), Vector2i(0, 2))
+	await game.changed
+	await create_timer(0.45).timeout
+	check(ending.visible and ending.get_node("Art").texture == preload("res://assets/tela_derrota.jpeg"), "arte de derrota")
+	check(music.playing and music.stream == preload("res://assets/sounds/derrota_fim.wav"), "música de derrota")
+	check(not ending.get_node("Blocked").visible, "derrota por captura")
+	press_at(Vector2(490, 630))
+	check(game.phase == game.Phase.PLAY and game.ply == 0 and game.ai.level == OpponentAI.Level.EASY, "revanche na mesma dificuldade")
+	check(music.playing and music.stream == main.board_music, "trilha ao rejogar")
+	game.phase = game.Phase.GAME_OVER
+	game.winner = RED
+	game.changed.emit()
+	await process_frame
+	check(ending.get_node("Blocked").is_visible_in_tree(), "derrota por bloqueio")
+	press_at(Vector2(780, 630))
+	check(game.phase == game.Phase.SETUP and not ending.visible, "menu após derrota")
 	print(checks, " verificações, ", failures, " falhas")
 	main.queue_free()
 	await create_timer(0.2).timeout

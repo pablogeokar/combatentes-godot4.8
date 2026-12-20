@@ -1,5 +1,9 @@
 extends ColorRect
 
+const WIN_MUSIC := preload("res://assets/sounds/comemoracao.mp3")
+const LOSS_MUSIC := preload("res://assets/sounds/derrota_fim.wav")
+@onready var board_music: AudioStream = $Music.stream
+
 const GOLD := Color("#eac378")
 const PAPER := Color("#f4efde")
 const MUTED := Color("#b8c5bc")
@@ -126,6 +130,19 @@ func refresh() -> void:
 	var game := GameManager
 	var setup := game.phase == game.Phase.SETUP
 	var over := game.phase == game.Phase.GAME_OVER
+	if over and game.winner != BoardLogic.DRAW:
+		if not $EndScreen.visible:
+			var won := game.winner == game.BLUE
+			$HUD.hide()
+			$Music.stream = WIN_MUSIC if won else LOSS_MUSIC
+			$Music.play()
+			$EndScreen.present(won, game.flag_captured, game.ply, OpponentAI.LABELS[game.ai.level])
+		return
+	if $EndScreen.visible:
+		$EndScreen.hide()
+		$HUD.show()
+		$Music.stream = board_music
+		$Music.play()
 	var counts := [0, 0]
 	for unit in game.board.grid.values():
 		counts[unit.team] += 1
