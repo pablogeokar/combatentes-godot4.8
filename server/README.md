@@ -102,3 +102,12 @@ tests/run_online.sh   # sobe servidor (porta 3100) + bot e roda o cliente de pon
 4. O servidor precisa ser acessível pela rede: rode `npm run dev` no Mac (escuta em `0.0.0.0`), deixe iPhone e
    Mac na mesma Wi-Fi e, no campo "Servidor" do login, use `http://<IP do Mac>:3000` (veja com `ipconfig getifaddr en0`).
    Aceite o aviso de "Rede local" no primeiro uso.
+
+## Exportar para Web e macOS
+
+- `scripts/export_web.sh [serve]` gera `build/web/index.html` (preset "Web", sem threads, então não exige COOP/COEP).
+  Com `serve`, publica em `http://localhost:8060`. Em uma página `https://`, o navegador bloqueia `ws://`:
+  hospede o servidor com TLS (`wss`) fora do ambiente local.
+- `scripts/export_macos.sh` gera `build/macos/Combatentes.zip` (universal, assinatura ad-hoc). Em outro Mac, o
+  Gatekeeper bloqueia o app: abra com botão direito > Abrir, ou rode `xattr -cr Combatentes.app`.
+  Distribuir sem esse aviso exige certificado Developer ID e notarização.
