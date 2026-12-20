@@ -159,7 +159,9 @@ func concealment(main: Node, game: Node) -> void:
 	game.start()
 	game.turn = RED
 	game.request_move(Vector2i(4, 5), dest)
-	await create_timer(2.35).timeout
+	check(game.phase == game.Phase.MOVING, "aproximação vermelha")
+	await game.duel_started
+	await game.changed
 	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
 	check("General" not in game.history[0], "diário sem patente")
 	var hidden := false
@@ -172,7 +174,7 @@ func concealment(main: Node, game: Node) -> void:
 	game.reset()
 
 func run() -> void:
-	create_timer(10).timeout.connect(func() -> void: quit(2))
+	create_timer(16).timeout.connect(func() -> void: quit(2))
 	rules()
 	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
@@ -191,6 +193,7 @@ func run() -> void:
 	var unit := b.grid[a]
 	mouse(a)
 	mouse(c)
+	await game.changed
 	check(b.grid[c] == unit, "troca por clique")
 	mouse(Vector2i.ZERO, MOUSE_BUTTON_RIGHT)
 	check(b.grid[Vector2i.ZERO].suspicion == 1, "suspeita")
@@ -202,11 +205,22 @@ func run() -> void:
 	game.start()
 	mouse(a)
 	mouse(Vector2i(0, 5))
+	check(game.phase == game.Phase.MOVING and b.grid.has(a), "aguarda deslocamento")
+	var moving: PieceView = main.get_node("Board2D").views[a]
+	var initial := moving.position
+	mouse(Vector2i(9, 9))
+	await create_timer(0.15).timeout
+	check(moving.position.y < initial.y and moving.position.y > initial.y - 70, "posição intermediária")
+	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
+	await game.changed
 	check(game.turn == RED, "turno da IA")
-	await create_timer(0.9).timeout
+	await game.movement_started
+	check(game.phase == game.Phase.MOVING and game.turn == RED, "animação da IA")
+	await game.changed
 	check(game.turn == BLUE and game.ply == 2, "resposta da IA")
 	mouse(Vector2i(0, 5))
 	mouse(Vector2i(0, 4))
+	await game.duel_started
 	check(game.phase == game.Phase.DUEL and b.grid.size() == 4, "duelo pendente")
 	mouse(Vector2i(9, 9))
 	check(game.selected == Vector2i(0, 5), "bloqueio de entrada")

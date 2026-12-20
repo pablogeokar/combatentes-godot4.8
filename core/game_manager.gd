@@ -1,9 +1,10 @@
 extends Node
 
 signal changed
+signal movement_started(from: Vector2i, to: Vector2i, swapping: bool)
 signal duel_started(attacker: PieceData, defender: PieceData, result: Dictionary)
 
-enum Phase { SETUP, PLAY, DUEL, GAME_OVER }
+enum Phase { SETUP, PLAY, MOVING, DUEL, GAME_OVER }
 const BLUE := PieceData.Team.BLUE
 const RED := PieceData.Team.RED
 const NONE := Vector2i(-1, -1)
@@ -53,10 +54,9 @@ func click(pos: Vector2i, right: bool) -> void:
 		else:
 			selected = NONE
 	elif piece and piece.team == BLUE:
-		if phase == Phase.SETUP and selected != NONE:
-			board.grid[pos] = board.grid[selected]
-			board.grid[selected] = piece
-			selected = NONE
+		if phase == Phase.SETUP and selected != NONE and selected != pos:
+			_begin_motion(selected, pos)
+			return
 		else:
 			selected = NONE if selected == pos else pos
 	elif phase == Phase.PLAY and pos in board.get_valid_moves(selected):
@@ -69,9 +69,28 @@ func click(pos: Vector2i, right: bool) -> void:
 func request_move(from: Vector2i, to: Vector2i) -> void:
 	if phase != Phase.PLAY or to not in board.get_valid_moves(from) or board.grid[from].team != turn:
 		return
+	_begin_motion(from, to)
+
+func _begin_motion(from: Vector2i, to: Vector2i) -> void:
+	var swapping := phase == Phase.SETUP
 	selected = from
 	target = to
-	if board.grid.has(to):
+	phase = Phase.MOVING
+	movement_started.emit(from, to, swapping)
+
+func movement_finished() -> void:
+	if phase != Phase.MOVING:
+		return
+	var from := selected
+	var to := target
+	if board.grid.has(to) and board.grid[to].team == turn:
+		var other := board.grid[to]
+		board.grid[to] = board.grid[from]
+		board.grid[from] = other
+		selected = NONE
+		phase = Phase.SETUP
+		changed.emit()
+	elif board.grid.has(to):
 		phase = Phase.DUEL
 		pending = board.resolve_combat(board.grid[from], board.grid[to])
 		duel_started.emit(board.grid[from], board.grid[to], pending)
