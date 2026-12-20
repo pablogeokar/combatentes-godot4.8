@@ -182,6 +182,8 @@ func concealment(main: Node, game: Node) -> void:
 	game.reset()
 
 func run() -> void:
+	if DisplayServer.get_name() == "headless":
+		root.size = Vector2i(1280, 800)
 	create_timer(21).timeout.connect(func() -> void: quit(2))
 	rules()
 	strategy()

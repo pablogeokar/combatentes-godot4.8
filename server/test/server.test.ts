@@ -1,0 +1,155 @@
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { config } from '../src/config.js';
+import { createDb } from '../src/db/index.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { createRepo } from '../src/db/repo.js';
+import { GameManager } from '../src/game/manager.js';
+
+type Msg = Record<string, any>;
+const { db, pool } = createDb();
+const repo = createRepo(db);
+const manager = new GameManager({ repo, scoutLongAttack: true, reconnectTimeoutMs: 60_000, log: console });
+let app: Awaited<ReturnType<typeof buildApp>>;
+let base: string;
+
+class Client {
+  inbox: Msg[] = [];
+  private ws!: WebSocket;
+  constructor(public token: string) {}
+  async open() {
+    this.ws = new WebSocket(`${base.replace('http', 'ws')}/ws?token=${this.token}`);
+    this.ws.onmessage = (e) => this.inbox.push(JSON.parse(String(e.data)));
+    await new Promise((r) => (this.ws.onopen = r));
+  }
+  send(m: Msg) {
+    this.ws.send(JSON.stringify(m));
+  }
+  async next(pred: (m: Msg) => boolean, ms = 3000): Promise<Msg> {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const i = this.inbox.findIndex(pred);
+      if (i >= 0) return this.inbox.splice(i, 1)[0]!;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('timeout; inbox=' + JSON.stringify(this.inbox.map((m) => m.type)));
+  }
+  close() {
+    this.ws.close();
+  }
+}
+
+async function register(name: string) {
+  const res = await app.inject({ method: 'POST', url: '/auth/register', payload: { username: name, password: 'senha-segura-1' } });
+  expect(res.statusCode).toBe(201);
+  return res.json().token as string;
+}
+
+beforeAll(async () => {
+  await runMigrations(db);
+  app = await buildApp({ repo, manager, jwtSecret: config.JWT_SECRET });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+});
+afterAll(async () => {
+  await app.close();
+  await pool.end();
+});
+
+describe('servidor', () => {
+  const suffix = Math.random().toString(36).slice(2, 8);
+
+  it('registra, rejeita duplicado e faz login', async () => {
+    await register(`dup_${suffix}`);
+    const again = await app.inject({ method: 'POST', url: '/auth/register', payload: { username: `dup_${suffix}`, password: 'senha-segura-1' } });
+    expect(again.statusCode).toBe(409);
+    const bad = await app.inject({ method: 'POST', url: '/auth/login', payload: { username: `dup_${suffix}`, password: 'errada-errada' } });
+    expect(bad.statusCode).toBe(401);
+    const ok = await app.inject({ method: 'POST', url: '/auth/login', payload: { username: `dup_${suffix}`, password: 'senha-segura-1' } });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it('rejeita websocket sem token', async () => {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?token=x`);
+    const code = await new Promise((r) => (ws.onclose = (e) => r(e.code)));
+    expect(code).toBe(4401);
+  });
+
+  it('pareia dois jogadores, joga um lance, desiste e persiste', async () => {
+    const a = new Client(await register(`a_${suffix}`));
+    const b = new Client(await register(`b_${suffix}`));
+    await a.open();
+    await b.open();
+    a.send({ type: 'queue_join' });
+    await a.next((m) => m.type === 'queue');
+    b.send({ type: 'queue_join' });
+
+    const sa = await a.next((m) => m.type === 'state');
+    const sb = await b.next((m) => m.type === 'state');
+    expect(sa.view.team).toBe('blue');
+    expect(sb.view.team).toBe('red');
+    expect(sa.view.phase).toBe('setup');
+    expect(sb.view.board.filter((c: Msg | null) => c?.team === 'blue').every((c: Msg) => c.type === undefined)).toBe(true);
+
+    a.send({ type: 'move', from: { x: 0, y: 6 }, to: { x: 0, y: 5 } });
+    await a.next((m) => m.type === 'error' && m.code === 'wrong_phase');
+
+    a.send({ type: 'setup_ready' });
+    b.send({ type: 'setup_ready' });
+    const playing = await a.next((m) => m.type === 'state' && m.view.phase === 'playing');
+    expect(playing.view.turn).toBe('blue');
+
+    // acha um lance válido do azul na visão própria
+    const cells = playing.view.board as (Msg | null)[];
+    let sent = false;
+    for (let y = 6; y < 10 && !sent; y++)
+      for (let x = 0; x < 10 && !sent; x++) {
+        const c = cells[y * 10 + x];
+        if (c?.team === 'blue' && y === 6 && cells[5 * 10 + x] === null && ![2, 3, 6, 7].includes(x) && c.type < 11) {
+          a.send({ type: 'move', from: { x, y }, to: { x, y: 5 } });
+          sent = true;
+        }
+      }
+    if (sent) {
+      const mv = await b.next((m) => m.type === 'move');
+      expect(mv.move.ply).toBe(0);
+      const after = await b.next((m) => m.type === 'state' && m.view.ply === 1);
+      expect(after.view.turn).toBe('red');
+    }
+
+    b.send({ type: 'move', from: { x: 0, y: 3 }, to: { x: 0, y: 4 } });
+    b.send({ type: 'resign' });
+    const over = await a.next((m) => m.type === 'state' && m.view.phase === 'finished');
+    expect(over.view.winner).toBe('blue');
+    expect(over.view.reason).toBe('resign');
+    // fim de jogo revela o exército adversário
+    expect(over.view.board.filter((c: Msg | null) => c?.team === 'red').every((c: Msg) => typeof c.type === 'number')).toBe(true);
+
+    await manager.flush();
+    const token = a.token;
+    const list = await app.inject({ method: 'GET', url: '/matches', headers: { authorization: `Bearer ${token}` } });
+    expect(list.json().matches[0]).toMatchObject({ id: sa.matchId, status: 'finished', winner: 'blue' });
+    const detail = await app.inject({ method: 'GET', url: `/matches/${sa.matchId}`, headers: { authorization: `Bearer ${token}` } });
+    expect(detail.statusCode).toBe(200);
+    a.close();
+    b.close();
+  });
+
+  it('sala com código', async () => {
+    const a = new Client(await register(`c_${suffix}`));
+    const b = new Client(await register(`d_${suffix}`));
+    await a.open();
+    await b.open();
+    a.send({ type: 'room_create' });
+    const room = await a.next((m) => m.type === 'room');
+    expect(room.code).toHaveLength(5);
+    b.send({ type: 'room_join', code: room.code.toLowerCase() });
+    expect((await b.next((m) => m.type === 'state')).view.team).toBe('red');
+    a.send({ type: 'resign' });
+    await b.next((m) => m.type === 'state' && m.view.phase === 'finished');
+    await manager.flush();
+    a.close();
+    b.close();
+  });
+});

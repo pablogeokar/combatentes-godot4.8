@@ -16,6 +16,8 @@ const TIPS := [
 	"Supera todas as patentes abaixo de 9.", "Vulnerável ao ataque do Espião e às bombas.",
 	"Imóvel. Só o Cabo Armeiro pode desarmá-la.", "Imóvel. Proteja sua bandeira para evitar a derrota."
 ]
+var compact := false
+var mobile_hud := preload("res://scenes/mobile_hud.gd").new()
 var screen_button: Button
 var status: Label
 var blue: Label
@@ -152,8 +154,47 @@ func _ready() -> void:
 	shuffle.pressed.connect(GameManager.shuffle_blue)
 	action = button("Iniciar partida", 702, true)
 	action.pressed.connect(_action)
+	add_child(mobile_hud)
+	move_child(mobile_hud, $DuelOverlay.get_index())
+	get_viewport().size_changed.connect(_layout)
 	GameManager.changed.connect(refresh)
 	GameManager.reset()
+	_layout()
+
+func _layout() -> void:
+	var window_size := Vector2(get_window().size)
+	var area := get_viewport_rect()
+	var mobile := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+	if mobile and _fullscreen():
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		if safe.has_area():
+			area = Rect2(safe.position / window_size * area.size, safe.size / window_size * area.size)
+	# Coordinates below are local to the centered desktop canvas.
+	area.position -= global_position
+	var stacked := area.size.x < area.size.y
+	compact = mobile or stacked or window_size.y < 640 or window_size.x < 940
+	var board := $Board2D
+	board.cancel_touch()
+	if compact:
+		var factor := minf(area.size.x / 784.0, area.size.y / 1270.0) if stacked else minf(area.size.x / 1572.0, area.size.y / 792.0)
+		var height := minf(area.size.y / factor - 24.0, 1500.0) if stacked else 760.0
+		var origin := area.get_center() - Vector2(380 if stacked else 770, height / 2) * factor
+		board.scale = Vector2.ONE * factor
+		board.position = origin + Vector2(0, 136 if stacked else 0) * factor
+		mobile_hud.position = origin + Vector2(0 if stacked else 780, 0) * factor
+		mobile_hud.scale = board.scale
+		mobile_hud.arrange(stacked, height)
+	else:
+		board.scale = Vector2.ONE
+		board.position = Vector2(20, 20)
+	$DuelOverlay.fit_screen(area, compact)
+	$EndScreen.fit_screen(area, compact, stacked)
+	_update_visibility()
+	queue_redraw()
+
+func _update_visibility() -> void:
+	$HUD.visible = not compact and not $EndScreen.visible
+	mobile_hud.visible = compact and not $EndScreen.visible
 
 func _set_level(level: OpponentAI.Level) -> void:
 	if GameManager.phase == GameManager.Phase.SETUP:
@@ -173,6 +214,7 @@ func refresh() -> void:
 	if over and game.winner != BoardLogic.DRAW:
 		if not $EndScreen.visible:
 			var won := game.winner == game.BLUE
+			mobile_hud.hide()
 			$HUD.hide()
 			$Music.stream = WIN_MUSIC if won else LOSS_MUSIC
 			$Music.play()
@@ -180,7 +222,7 @@ func refresh() -> void:
 		return
 	if $EndScreen.visible:
 		$EndScreen.hide()
-		$HUD.show()
+		_update_visibility()
 		$Music.stream = board_music
 		$Music.play()
 	var counts := [0, 0]
@@ -221,6 +263,11 @@ func refresh() -> void:
 	elif not setup and game.turn == game.RED:
 		detail.text = "O adversário está escolhendo sua jogada."
 
+	if compact:
+		mobile_hud.refresh()
+
 func _draw() -> void:
+	if compact:
+		return
 	for y in [114, 215, 578]:
 		draw_line(Vector2(808, y), Vector2(1252, y), Color("#465550"), 1)

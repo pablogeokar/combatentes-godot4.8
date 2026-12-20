@@ -15,14 +15,18 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[autoload]
+
+GameManager="*res://core/game_manager.gd"
+
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=800
 window/size/mode=3
-window/size/resizable=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=6
 
 [gui]
 
@@ -30,6 +34,7 @@ common/auto_focus_strategy=1
 
 [input_devices]
 
+pointing/emulate_mouse_from_touch=true
 joypads/ignore_joypad_on_unfocused_application=true
 
 [physics]
@@ -38,13 +43,8 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 [rendering]
 
-environment/defaults/default_clear_color=Color(0.066, 0.095, 0.095, 1)
-
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
-
-[autoload]
-
-GameManager="*res://core/game_manager.gd"
+environment/defaults/default_clear_color=Color(0.066, 0.095, 0.095, 1)

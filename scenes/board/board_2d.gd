@@ -22,8 +22,33 @@ func _hover(cell: Vector2i) -> void:
 	hover = cell
 	queue_redraw()
 
+var finger := -1
+var touch_cell := Vector2i(-1, -1)
+var touch_start := 0
+
+func cancel_touch() -> void:
+	finger = -1
+
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouse:
+	if event is InputEventScreenTouch:
+		var cell := Vector2i(((event.position - ORIGIN) / STEP).floor())
+		if event.pressed and finger == -1:
+			if GameManager.turn != GameManager.BLUE or GameManager.phase not in [GameManager.Phase.SETUP, GameManager.Phase.PLAY]:
+				return
+			finger = event.index
+			touch_cell = cell
+			touch_start = Time.get_ticks_msec()
+		elif not event.pressed and finger == event.index:
+			finger = -1
+			if not event.canceled and cell == touch_cell:
+				var unit: PieceData = GameManager.board.grid.get(cell)
+				var mark := unit != null and unit.team == GameManager.RED and Time.get_ticks_msec() - touch_start >= 450
+				GameManager.click(cell, mark)
+		accept_event()
+	elif event is InputEventScreenDrag and event.index == finger:
+		if not rect(touch_cell).has_point(event.position):
+			finger = -1
+	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
 		var cell := Vector2i(((event.position - ORIGIN) / STEP).floor())
 		_hover(cell)
 		if event is InputEventMouseButton and event.pressed and event.button_index in [1, 2]:

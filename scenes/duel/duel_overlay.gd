@@ -2,6 +2,19 @@ extends ColorRect
 
 signal duel_finished(result: Dictionary)
 
+var arena_origin := Vector2(80, 85)
+
+func fit_screen(area: Rect2, compact: bool) -> void:
+	position = -get_parent().global_position
+	size = get_viewport_rect().size
+	$Flash.size = size
+	var factor := minf(area.size.x / 1140, area.size.y / 660) if compact else 1.0
+	arena_origin = area.get_center() - position - Vector2(560, 315) * factor
+	$Arena.scale = Vector2.ONE * factor
+	$Arena.position = arena_origin
+	$Arena/Names.add_theme_font_size_override("font_size", 42 if compact else 28)
+	$Arena/Result.add_theme_font_size_override("font_size", 42 if compact else 38)
+
 func _ready() -> void:
 	GameManager.duel_started.connect(play)
 	duel_finished.connect(GameManager.duel_finished)
@@ -51,4 +64,4 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	duel_finished.emit(result)
 
 func _shake(power: float) -> void:
-	$Arena.position = Vector2(80, 85) + Vector2(randf_range(-9, 9), randf_range(-7, 7)) * power
+	$Arena.position = arena_origin + Vector2(randf_range(-9, 9), randf_range(-7, 7)) * power
