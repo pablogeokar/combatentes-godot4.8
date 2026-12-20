@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/board/board_2d.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/tabuleiro.jpeg" id="2"]
+
+[node name="Board2D" type="Control"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 780.0
+offset_bottom = 780.0
+script = ExtResource("1")
+
+[node name="Map" type="TextureRect" parent="."]
+show_behind_parent = true
+offset_right = 760.0
+offset_bottom = 760.0
+texture = ExtResource("2")
+expand_mode = 1
+mouse_filter = 2
+
+[node name="Units" type="Control" parent="."]
+mouse_filter = 2

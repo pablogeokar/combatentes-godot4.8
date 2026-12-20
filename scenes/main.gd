@@ -1,0 +1,137 @@
+extends ColorRect
+
+const GOLD := Color("#eac378")
+const PAPER := Color("#f4efde")
+const MUTED := Color("#b8c5bc")
+const INK := Color("#152222")
+const TIPS := [
+	"", "Vence o Marechal se atacar primeiro.", "Avança e ataca em linha reta, sem saltar obstáculos.",
+	"Desarma bombas ao atacar.", "Move uma casa na horizontal ou vertical.",
+	"Move uma casa na horizontal ou vertical.", "Move uma casa na horizontal ou vertical.",
+	"Move uma casa na horizontal ou vertical.", "Move uma casa na horizontal ou vertical.",
+	"Supera todas as patentes abaixo de 9.", "Vulnerável ao ataque do Espião e às bombas.",
+	"Imóvel. Só o Cabo Armeiro pode desarmá-la.", "Imóvel. Proteja sua bandeira para evitar a derrota."
+]
+var status: Label
+var blue: Label
+var red: Label
+var info: Label
+var detail: Label
+var portrait: TextureRect
+var log_text: Label
+var legend: Label
+var action: Button
+var shuffle: Button
+var bold := SystemFont.new()
+
+func box(fill: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	return style
+
+func label(value: String, x: int, y: int, width: int, font_size: int, tint: Color, strong := false) -> Label:
+	var item := Label.new()
+	$HUD.add_child(item)
+	item.position = Vector2(x, y)
+	item.size.x = width
+	item.text = value
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item.add_theme_font_size_override("font_size", font_size)
+	item.add_theme_color_override("font_color", tint)
+	if strong:
+		item.add_theme_font_override("font", bold)
+	return item
+
+func button(value: String, y: int, primary: bool) -> Button:
+	var item := Button.new()
+	$HUD.add_child(item)
+	item.text = value
+	item.position.y = y
+	item.size = Vector2(444, 54)
+	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	item.add_theme_font_override("font", bold)
+	item.add_theme_font_size_override("font_size", 18)
+	var fill := GOLD if primary else Color("#263533")
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var tone := fill.lightened(0.14) if state == "hover" else fill.darkened(0.1) if state == "pressed" else fill
+		item.add_theme_stylebox_override(state, box(tone, GOLD if primary or state == "hover" else MUTED))
+		item.add_theme_color_override("font_" + state + "_color", INK if primary else PAPER)
+	item.add_theme_color_override("font_color", INK if primary else PAPER)
+	return item
+
+func _ready() -> void:
+	bold.font_names = PackedStringArray(["Avenir Next", "Arial"])
+	bold.font_weight = 800
+	label("★   C O M A N D O    T Á T I C O", 0, 5, 444, 15, GOLD, true)
+	label("COMBATENTES", -2, 27, 450, 48, PAPER, true)
+	status = label("", 0, 110, 444, 25, GOLD, true)
+	blue = label("", 0, 157, 220, 18, Color("#8fc8ff"), true)
+	red = label("", 218, 157, 226, 18, Color("#ff9d92"), true)
+	red.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var panel := Panel.new()
+	$HUD.add_child(panel)
+	panel.position.y = 211
+	panel.size = Vector2(444, 160)
+	panel.add_theme_stylebox_override("panel", box(Color("#202f2e"), Color("#465550")))
+	portrait = TextureRect.new()
+	$HUD.add_child(portrait)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.position = Vector2(14, 227)
+	portrait.size = Vector2(112, 128)
+	info = label("", 142, 230, 292, 21, PAPER, true)
+	detail = label("", 142, 269, 283, 17, MUTED)
+	label("DIÁRIO DE CAMPO", 0, 400, 444, 15, GOLD, true)
+	log_text = label("", 0, 434, 444, 16, PAPER)
+	label("Clique direito em um rival para marcar suspeitas.", 0, 577, 444, 16, MUTED)
+	legend = label("●   Movimento     ■   Ataque em vermelho\n\nA maior patente vence. Em caso de empate, ambas as peças saem do tabuleiro.", 0, 629, 444, 16, MUTED)
+	shuffle = button("Auto-Posicionar", 636, false)
+	shuffle.pressed.connect(GameManager.shuffle_blue)
+	action = button("Iniciar partida", 702, true)
+	action.pressed.connect(_action)
+	GameManager.changed.connect(refresh)
+	GameManager.reset()
+
+func _action() -> void:
+	if GameManager.phase == GameManager.Phase.SETUP:
+		GameManager.start()
+	elif GameManager.phase == GameManager.Phase.GAME_OVER:
+		GameManager.reset()
+
+func refresh() -> void:
+	var game := GameManager
+	var setup := game.phase == game.Phase.SETUP
+	var over := game.phase == game.Phase.GAME_OVER
+	var counts := [0, 0]
+	for unit in game.board.grid.values():
+		counts[unit.team] += 1
+	blue.text = "■  AZUL    %02d" % counts[0]
+	red.text = "%02d    VERMELHO  ■" % counts[1]
+	legend.visible = not setup and not over
+	shuffle.visible = setup
+	action.visible = setup or over
+	action.disabled = setup and not game.board.can_move(game.BLUE)
+	action.text = "Nova partida" if over else "Libere uma saída" if action.disabled else "Iniciar partida"
+	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else "Vez da IA"]
+	log_text.text = "\n".join(game.history) if game.history else "Capture a bandeira vermelha ou deixe o rival sem movimentos. Os lagos bloqueiam a passagem."
+	var piece: PieceData = game.board.grid.get(game.selected)
+	portrait.texture = preload("res://assets/carta.png")
+	info.text = "Organize suas tropas" if setup else "Ordens de marcha"
+	detail.text = "Clique em duas peças azuis para trocar suas posições." if setup else "Selecione uma peça azul e clique em um destino marcado."
+	if over:
+		status.text = ["Vitória azul", "Vitória vermelha", "Empate"][game.winner]
+		info.text = "Fim da partida"
+		detail.text = "Bandeira capturada." if game.flag_captured else "Não há mais jogadas disponíveis."
+	elif piece:
+		portrait.texture = PieceView.portrait(piece)
+		info.text = piece.badge + "   " + piece.name
+		detail.text = TIPS[piece.special_type]
+	elif not setup and game.turn == game.RED:
+		detail.text = "O adversário está escolhendo sua jogada."
+
+func _draw() -> void:
+	for y in [114, 215, 578]:
+		draw_line(Vector2(808, y), Vector2(1252, y), Color("#465550"), 1)
