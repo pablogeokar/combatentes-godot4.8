@@ -3,6 +3,10 @@ extends Control
 const PIECE := preload("res://scenes/board/piece_2d.tscn")
 const STEP := 70.4
 const ORIGIN := Vector2(28, 28)
+const CAMERA_TIME := 0.24
+const MAX_ZOOM := 1.38
+@export var follow_moves := true
+
 const GOLD := Color("#ffdb69")
 var views: Dictionary[Vector2i, PieceView] = {}
 var motion: Tween
@@ -43,6 +47,17 @@ func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
 		_slide(views[to], _position_for(from), duration, true)
 	motion.chain().tween_callback(GameManager.movement_finished)
 
+# Transform only the board canvas. The HUD and duel stay in screen space.
+func _frame_piece(focus: Vector2, amount: float) -> void:
+	var zoom := lerpf(1.0, MAX_ZOOM, amount)
+	var margin := size * (zoom - 1.0)
+	var anchor := Vector2(smoothstep(0.0, size.x, focus.x), smoothstep(0.0, size.y, focus.y))
+	$Map.position = -margin * anchor
+	$Map.scale = Vector2.ONE * zoom
+	$Units.position = $Map.position
+	$Units.scale = $Map.scale
+	queue_redraw()
+
 func _slide(view: PieceView, end: Vector2, duration: float, curved: bool) -> void:
 	var start := view.position
 	var side := (end - start).normalized().orthogonal() * 36.0 if curved else Vector2.ZERO
@@ -52,15 +67,23 @@ func _slide(view: PieceView, end: Vector2, duration: float, curved: bool) -> voi
 	frame.border_color = GOLD
 	frame.shadow_size = 8
 	frame.shadow_offset = Vector2(0, 6)
-	var update := func(t: float) -> void:
+	var follow := follow_moves and not curved
+	var ramp := CAMERA_TIME if follow else 0.0
+	var total := duration + 2.0 * ramp
+	var update := func(elapsed: float) -> void:
+		var t := smoothstep(ramp * 0.65, total - ramp * 0.65, elapsed)
 		var lift := sin(PI * t)
 		view.position = start.lerp(end, t) + side * lift
 		view.scale = Vector2.ONE * (1.0 + 0.09 * lift)
-	motion.tween_method(update, 0.0, 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if follow:
+			var amount := smoothstep(0.0, ramp, minf(elapsed, total - elapsed))
+			_frame_piece(view.position + view.pivot_offset, amount)
+	motion.tween_method(update, 0.0, total, total)
 
 func refresh() -> void:
 	if motion and motion.is_running():
 		motion.kill()
+	_frame_piece(Vector2.ZERO, 0.0)
 	views.clear()
 	for child in $Units.get_children():
 		child.queue_free()
@@ -85,6 +108,7 @@ func rect(cell: Vector2i) -> Rect2:
 	return Rect2(ORIGIN + Vector2(cell) * STEP, Vector2.ONE * STEP)
 
 func _draw() -> void:
+	draw_set_transform($Map.position, 0.0, $Map.scale)
 	if GameManager.phase == GameManager.Phase.MOVING:
 		draw_rect(rect(GameManager.selected), Color("#65ffdb69"))
 		draw_rect(rect(GameManager.target), GOLD, false, 3)

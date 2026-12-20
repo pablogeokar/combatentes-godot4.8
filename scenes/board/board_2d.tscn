@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/tabuleiro.jpeg" id="2"]
 
 [node name="Board2D" type="Control"]
+clip_contents = true
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 780.0

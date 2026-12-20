@@ -72,6 +72,18 @@ func _ready() -> void:
 	bold.font_names = PackedStringArray(["Avenir Next", "Arial"])
 	bold.font_weight = 800
 	label("★   C O M A N D O    T Á T I C O", 0, 5, 444, 15, GOLD, true)
+	var follow := CheckButton.new()
+	follow.name = "FollowMoves"
+	follow.text = "Câmera"
+	follow.tooltip_text = "Acompanhar a peça durante a jogada"
+	follow.position = Vector2(312, 0)
+	follow.size = Vector2(132, 30)
+	follow.button_pressed = $Board2D.follow_moves
+	follow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	follow.add_theme_color_override("font_color", MUTED)
+	follow.add_theme_color_override("font_pressed_color", GOLD)
+	follow.toggled.connect(func(active: bool) -> void: $Board2D.follow_moves = active)
+	$HUD.add_child(follow)
 	label("COMBATENTES", -2, 27, 450, 48, PAPER, true)
 	status = label("", 0, 110, 444, 25, GOLD, true)
 	blue = label("", 0, 157, 220, 18, Color("#8fc8ff"), true)

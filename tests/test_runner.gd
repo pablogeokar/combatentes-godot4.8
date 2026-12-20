@@ -182,7 +182,7 @@ func concealment(main: Node, game: Node) -> void:
 	game.reset()
 
 func run() -> void:
-	create_timer(16).timeout.connect(func() -> void: quit(2))
+	create_timer(21).timeout.connect(func() -> void: quit(2))
 	rules()
 	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
@@ -217,17 +217,28 @@ func run() -> void:
 	var moving: PieceView = main.get_node("Board2D").views[a]
 	var initial := moving.position
 	mouse(Vector2i(9, 9))
-	await create_timer(0.15).timeout
+	await create_timer(0.4).timeout
+	var map := main.get_node("Board2D/Map") as TextureRect
+	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
+	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
+	check(main.get_node("HUD").get_global_position() == Vector2(808, 20), "HUD fixo")
 	check(moving.position.y < initial.y and moving.position.y > initial.y - 70, "posição intermediária")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
 	check(game.turn == RED, "turno da IA")
+	check(map.scale == Vector2.ONE and map.position == Vector2.ZERO, "visão geral após movimento")
 	await game.movement_started
 	check(game.phase == game.Phase.MOVING and game.turn == RED, "animação da IA")
+	await create_timer(0.4).timeout
+	check(map.scale.x > 1.3, "acompanhamento da IA")
 	await game.changed
 	check(game.turn == BLUE and game.ply == 2, "resposta da IA")
+	press_at(Vector2(1220, 35))
+	check(not main.get_node("Board2D").follow_moves, "controle de câmera")
 	mouse(Vector2i(0, 5))
 	mouse(Vector2i(0, 4))
+	await create_timer(0.15).timeout
+	check(map.scale == Vector2.ONE, "câmera fixa opcional")
 	await game.duel_started
 	check_duel_layers(main, game)
 	check(game.phase == game.Phase.DUEL and b.grid.size() == 4, "duelo pendente")
