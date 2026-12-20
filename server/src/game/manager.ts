@@ -79,7 +79,7 @@ export class GameManager {
   connect(player: Player, conn: Conn) {
     this.conns.get(player.id)?.close();
     this.conns.set(player.id, conn);
-    conn.send({ type: 'hello', user: player });
+    conn.send({ type: 'hello', user: player, rules: { scoutLongAttack: this.opts.scoutLongAttack } });
     const live = this.byUser.get(player.id);
     if (live) {
       const team = this.teamOf(live, player.id);

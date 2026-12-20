@@ -20,20 +20,28 @@ func fit_screen(area: Rect2, compact: bool, stacked: bool) -> void:
 
 func _ready() -> void:
 	$Replay.pressed.connect(_replay)
-	$Menu.pressed.connect(GameManager.reset)
+	$Menu.pressed.connect(_menu)
 
+func _menu() -> void:
+	if GameManager.online:
+		GameManager.exit_to_menu()
+	else:
+		GameManager.reset()
 func _replay() -> void:
 	GameManager.reset()
 	GameManager.start()
 
-func present(victory: bool, captured: bool, ply: int, difficulty: String) -> void:
+func present(victory: bool, captured: bool, ply: int, difficulty: String, summary := "") -> void:
 	won = victory
-	$Blocked.visible = not won and not captured
+	var online := summary != ""
+	$Blocked.visible = not won and not captured and (not online or GameManager.end_reason == "no_moves")
 	var reason := "Você capturou a bandeira." if won else "Sua bandeira foi capturada."
 	if not captured:
 		reason = "O adversário ficou sem movimentos." if won else "Você ficou sem movimentos."
-	$Summary.text = "%s     •     Turno %02d     •     IA %s" % [reason, ceili(ply / 2.0), difficulty]
+	$Summary.text = summary if online else "%s     •     Turno %02d     •     IA %s" % [reason, ceili(ply / 2.0), difficulty]
+	$Menu.text = "VOLTAR AO MENU" if online else "MENU PRINCIPAL"
 	_arrange()
+	$Replay.visible = not online
 	show()
 	modulate.a = 0.0
 	if entrance:

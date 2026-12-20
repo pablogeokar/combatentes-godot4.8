@@ -49,7 +49,7 @@ Mensagens JSON. Coordenadas canônicas: `x` 0..9 (colunas), `y` 0..9 (linhas). *
 
 ### Servidor → cliente
 
-- `hello` `{user}`: logo após conectar.
+- `hello` `{user, rules:{scoutLongAttack}}`: logo após conectar.
 - `queue` `{status: "waiting"|"left"}`, `room` `{code}`.
 - `state` `{matchId, opponent:{id,username}, view}`: snapshot completo. `view` = `{phase: "setup"|"playing"|"finished", team, turn, ply, ready:{self,opponent}, board, winner, reason}`.
   Cada célula é `null` ou `{id, team, type?}`. `type` (1..12) só vem nas suas fichas; ao fim da
@@ -73,3 +73,20 @@ viram `abandoned`.
 - `src/game/manager.ts`: fila, salas, conexões, timers e persistência.
 - `src/db/`: schema Drizzle (`users`, `matches`, `moves`), repositório e migrações.
 - `src/app.ts`: rotas HTTP e endpoint WebSocket.
+
+## Cliente Godot
+
+- `core/network.gd` (autoload `Network`): login HTTP, WebSocket com reconexão automática e sessão salva em `user://combatentes.cfg`.
+- `core/game_manager.gd`: modo online. O jogador local é sempre Azul e fica embaixo; quando o servidor o
+  designa vermelho, as coordenadas giram 180° e os times se invertem. Eventos `move` e `state` entram numa
+  fila para não interromper animações e duelos.
+- `scenes/menu/menu.tscn` (cena inicial): início, login/cadastro e lobby (fila, sala com código).
+- Endereço do servidor: campo "Servidor" na tela de login (padrão `http://localhost:3000`).
+
+Testes do cliente (ajuste o caminho do Godot):
+
+```bash
+godot --headless --path . -s res://tests/test_online_sim.gd   # mensagens simuladas
+godot --headless --path . -s res://tests/test_menu.gd
+tests/run_online.sh   # sobe servidor (porta 3100) + bot e roda o cliente de ponta a ponta
+```

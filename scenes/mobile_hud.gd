@@ -3,6 +3,7 @@ extends Control
 # Both orientations use the same controls and the same game commands.
 var title: Label
 var camera: Button
+var menu: Button
 var status: Label
 var score: Label
 var orders: Label
@@ -27,6 +28,8 @@ func _ready() -> void:
 		parent_ui.get_node("HUD/FollowMoves").set_pressed_no_signal(active)
 		_camera_text()
 	)
+	menu = _button("Menu")
+	menu.pressed.connect(parent_ui.leave)
 	status = _label(30, parent_ui.GOLD, true)
 	score = _label(26, parent_ui.PAPER, true)
 	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -67,7 +70,8 @@ func _place(item: Control, x: float, y: float, w: float, h: float) -> void:
 
 func arrange(stacked: bool, height: float) -> void:
 	size = Vector2(760, height)
-	_place(title, 12, 0, 485, 76)
+	_place(title, 12, 0, 300, 76)
+	_place(menu, 322, 0, 176, 76)
 	_place(camera, 508, 0, 240, 76)
 	_place(status, 12, 78, 404, 56)
 	_place(score, 416, 78, 332, 56)
@@ -84,23 +88,27 @@ func refresh() -> void:
 	camera.set_pressed_no_signal(parent_ui.get_node("Board2D").follow_moves)
 	_camera_text()
 	status.text = parent_ui.status.text
+	menu.visible = not GameManager.online
+	menu.text = parent_ui.menu_button.text
 	score.text = "AZUL %s   /   VERM. %s" % [parent_ui.blue.text.right(2), parent_ui.red.text.left(2)]
 	orders.text = parent_ui.info.text
 	hint.text = parent_ui.detail.text.replace("Clique", "Toque").replace("clique", "toque")
 	if setup and GameManager.selected == GameManager.NONE:
-		orders.text = "Dificuldade da IA"
-		hint.text = "Toque em duas peças azuis para trocar suas posições."
+		orders.text = "Organize suas tropas" if GameManager.online else "Dificuldade da IA"
+		if not GameManager.online:
+			hint.text = "Toque em duas peças azuis para trocar suas posições."
 	var tall := space >= 476
 	var buttons_y := lower + (155 if tall else 116)
 	var button_width := 238.0
 	_place(orders, 12, lower, 736, 44)
 	_place(hint, 12, lower + 43, 736, 70)
 	for i in levels.size():
-		levels[i].visible = setup
+		levels[i].visible = setup and not GameManager.online
 		levels[i].set_pressed_no_signal(i == GameManager.ai.level)
 		_place(levels[i], 12 + i * 249, buttons_y, button_width, 88)
 	shuffle.visible = setup
-	action.visible = setup or over
+	shuffle.disabled = parent_ui.shuffle.disabled
+	action.visible = parent_ui.action.visible
 	action.disabled = parent_ui.action.disabled
 	action.text = parent_ui.action.text
 	_place(shuffle, 12, buttons_y + 108, 356, 92)

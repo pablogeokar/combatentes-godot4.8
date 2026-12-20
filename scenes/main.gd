@@ -31,6 +31,10 @@ var log_text: Label
 var legend: Label
 var action: Button
 var shuffle: Button
+var menu_button: Button
+var toast: Label
+var toast_timer: SceneTreeTimer
+var leaving := false
 var bold := SystemFont.new()
 
 func box(fill: Color, edge: Color) -> StyleBoxFlat:
@@ -106,6 +110,12 @@ func _ready() -> void:
 	follow.toggled.connect(func(active: bool) -> void: $Board2D.follow_moves = active)
 	$HUD.add_child(follow)
 	label("COMBATENTES", -2, 27, 450, 48, PAPER, true)
+	menu_button = button("Menu", 0, false)
+	menu_button.name = "MenuButton"
+	menu_button.position = Vector2(244, 0)
+	menu_button.size = Vector2(62, 30)
+	menu_button.add_theme_font_size_override("font_size", 14)
+	menu_button.pressed.connect(leave)
 	status = label("", 0, 110, 288, 25, GOLD, true)
 	screen_button = button("", 109, false)
 	screen_button.name = "Fullscreen"
@@ -157,10 +167,17 @@ func _ready() -> void:
 	add_child(mobile_hud)
 	move_child(mobile_hud, $DuelOverlay.get_index())
 	get_viewport().size_changed.connect(_layout)
+	_build_toast()
 	GameManager.changed.connect(refresh)
-	GameManager.reset()
+	GameManager.notice.connect(_toast.bind(4.0))
+	Network.connection_changed.connect(_connection_changed)
+	if GameManager.online:
+		GameManager.enter_online_board()
+		if not Network.connected:
+			_connection_changed(false)
+	else:
+		GameManager.reset()
 	_layout()
-
 func _layout() -> void:
 	var window_size := Vector2(get_window().size)
 	var area := get_viewport_rect()
@@ -201,12 +218,75 @@ func _set_level(level: OpponentAI.Level) -> void:
 		GameManager.ai.level = level
 		refresh()
 
+func _build_toast() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	toast = Label.new()
+	toast.visible = false
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.add_theme_font_size_override("font_size", 20)
+	toast.add_theme_color_override("font_color", PAPER)
+	toast.add_theme_stylebox_override("normal", box(Color("#202f2eee"), GOLD))
+	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast.custom_minimum_size = Vector2(560, 48)
+	toast.offset_left = -280
+	toast.offset_right = 280
+	toast.offset_top = 14
+	toast.offset_bottom = 62
+	layer.add_child(toast)
+func _toast(text: String, seconds := 0.0) -> void:
+	toast.text = text
+	toast.visible = true
+	toast_timer = null
+	if seconds > 0.0:
+		var timer := get_tree().create_timer(seconds)
+		toast_timer = timer
+		timer.timeout.connect(func() -> void:
+			if toast_timer == timer:
+				toast.visible = false
+		)
+func _connection_changed(connected: bool) -> void:
+	if not GameManager.online:
+		return
+	if connected:
+		_toast("Conexão restabelecida.", 2.5)
+	else:
+		_toast("Conexão perdida. Tentando reconectar...")
 func _action() -> void:
-	if GameManager.phase == GameManager.Phase.SETUP:
-		GameManager.start()
-	elif GameManager.phase == GameManager.Phase.GAME_OVER:
-		GameManager.reset()
-
+	var game := GameManager
+	if game.phase == game.Phase.SETUP:
+		game.start()
+	elif game.phase == game.Phase.GAME_OVER:
+		if game.online:
+			game.exit_to_menu()
+		else:
+			game.reset()
+	elif game.phase == game.Phase.PLAY:
+		leave()
+# Sai da partida. Durante o jogo exige dois cliques, para não sair sem querer.
+func leave() -> void:
+	var game := GameManager
+	if game.phase != game.Phase.PLAY:
+		if game.online:
+			Network.close_socket()
+		game.exit_to_menu()
+	elif leaving:
+		leaving = false
+		if game.online:
+			game.resign()
+		else:
+			game.exit_to_menu()
+	else:
+		leaving = true
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			leaving = false
+			refresh()
+		)
+		refresh()
 func refresh() -> void:
 	var game := GameManager
 	var setup := game.phase == game.Phase.SETUP
@@ -218,7 +298,10 @@ func refresh() -> void:
 			$HUD.hide()
 			$Music.stream = WIN_MUSIC if won else LOSS_MUSIC
 			$Music.play()
-			$EndScreen.present(won, game.flag_captured, game.ply, OpponentAI.LABELS[game.ai.level])
+			if game.online:
+				$EndScreen.present(won, game.flag_captured, game.ply, "", _online_summary(won))
+			else:
+				$EndScreen.present(won, game.flag_captured, game.ply, OpponentAI.LABELS[game.ai.level])
 		return
 	if $EndScreen.visible:
 		$EndScreen.hide()
@@ -231,18 +314,36 @@ func refresh() -> void:
 	blue.text = "■  AZUL    %02d" % counts[0]
 	red.text = "%02d    VERMELHO  ■" % counts[1]
 	legend.visible = not setup and not over
+	var online := game.online
+	menu_button.visible = not online
+	menu_button.text = "Sair?" if leaving and not over and not setup else "Menu"
 	shuffle.visible = setup
-	action.visible = setup or over
-	action.disabled = setup and not game.board.can_move(game.BLUE)
-	action.text = "Nova partida" if over else "Libere uma saída" if action.disabled else "Iniciar partida"
-	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else "Vez da IA"]
-	heading.text = "DIFICULDADE DA IA" if setup else "DIÁRIO DE CAMPO    /    IA " + OpponentAI.LABELS[game.ai.level].to_upper()
+	shuffle.disabled = online and game.ready_self
+	action.visible = true
+	action.disabled = setup and (not game.board.can_move(game.BLUE) or (online and game.ready_self))
+	if over:
+		action.text = "Voltar ao menu" if online else "Nova partida"
+	elif setup:
+		action.text = "Libere uma saída" if not game.board.can_move(game.BLUE) else "Aguardando adversário..." if online and game.ready_self else "Iniciar partida"
+	elif leaving:
+		action.text = "Clique para confirmar"
+	else:
+		action.text = "Desistir" if online else "Abandonar partida"
+	var opponent := "ADVERSÁRIO" if not online else game.opponent_name.to_upper()
+	var turn_label := "Vez do adversário" if online else "Vez da IA"
+	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else turn_label]
+	if online:
+		heading.text = "ADVERSÁRIO    /    " + opponent if setup else "DIÁRIO DE CAMPO    /    " + opponent
+	else:
+		heading.text = "DIFICULDADE DA IA" if setup else "DIÁRIO DE CAMPO    /    IA " + OpponentAI.LABELS[game.ai.level].to_upper()
 	for i in levels.size():
-		levels[i].visible = setup
+		levels[i].visible = setup and not online
 		levels[i].set_pressed_no_signal(i == game.ai.level)
-	log_text.position.y = 484 if setup else 434
+	log_text.position.y = 484 if setup and not online else 434
 	log_text.text = "\n".join(game.history) if game.history else "Capture a bandeira vermelha ou deixe o rival sem movimentos. Os lagos bloqueiam a passagem."
-	if setup:
+	if setup and online:
+		log_text.text = "Você enfrentará %s. Organize suas tropas e confirme o posicionamento. A partida começa quando os dois estiverem prontos." % game.opponent_name
+	elif setup:
 		log_text.text = [
 			"Lembra 2 peças reveladas e arrisca mais nos ataques.",
 			"Lembra 6 peças reveladas e intercepta ameaças à bandeira.",
@@ -252,10 +353,18 @@ func refresh() -> void:
 	portrait.texture = preload("res://assets/carta.png")
 	info.text = "Organize suas tropas" if setup else "Ordens de marcha"
 	detail.text = "Clique em duas peças azuis para trocar suas posições." if setup else "Selecione uma peça azul e clique em um destino marcado."
+	if setup and online and game.ready_self:
+		detail.text = "Posição confirmada. Aguardando o adversário."
+	elif setup and online and game.ready_opponent:
+		detail.text = "O adversário já está pronto. Clique em duas peças azuis para trocar posições."
+	elif online and not setup and game.turn == game.RED:
+		detail.text = "Aguardando a jogada de %s." % game.opponent_name
 	if over:
 		status.text = ["Vitória azul", "Vitória vermelha", "Empate"][game.winner]
 		info.text = "Fim da partida"
 		detail.text = "Bandeira capturada." if game.flag_captured else "Não há mais jogadas disponíveis."
+		if online and game.end_reason in ["resign", "abandon"]:
+			detail.text = "Desistência." if game.end_reason == "resign" else "Abandono da partida."
 	elif piece:
 		portrait.texture = PieceView.portrait(piece)
 		info.text = piece.badge + "   " + piece.name
@@ -266,6 +375,19 @@ func refresh() -> void:
 	if compact:
 		mobile_hud.refresh()
 
+func _online_summary(won: bool) -> String:
+	var game := GameManager
+	var reason := ""
+	match game.end_reason:
+		"flag":
+			reason = "Você capturou a bandeira." if won else "Sua bandeira foi capturada."
+		"no_moves":
+			reason = "O adversário ficou sem movimentos." if won else "Você ficou sem movimentos."
+		"resign":
+			reason = "O adversário desistiu." if won else "Você desistiu."
+		_:
+			reason = "O adversário abandonou a partida." if won else "Você ficou desconectado por tempo demais."
+	return "%s     •     Turno %02d     •     vs %s" % [reason, ceili(game.ply / 2.0), game.opponent_name]
 func _draw() -> void:
 	if compact:
 		return
