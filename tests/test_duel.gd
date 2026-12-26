@@ -32,8 +32,9 @@ func run() -> void:
 		game.request_move(FROM,TO)
 		board.motion.custom_step(2.0)
 		check(duel.visible and game.phase == game.Phase.DUEL,"duelo em andamento")
-		duel.timeline.custom_step(1.25)
-		check(not duel.struck and PieceData.NAMES[pair[1]] in duel.get_node("Caption").text, "patente visível antes do golpe")
+		duel.timeline.custom_step(0.8)
+		var caption: Label = duel.get_node("Caption")
+		check(not duel.struck and not caption.visible and not duel.vignette.get_shader_parameter("show_result"), "rodapé oculto antes do golpe")
 		check(board.views[TO].mesh == board.models.castings[pair[1]],"revelação temporária")
 		for i in 2:
 			var piece: PieceData = duel.fighters[i].piece
@@ -44,7 +45,8 @@ func run() -> void:
 		duel.timeline.custom_step(0.4)
 		check(duel.struck and duel.effect.get_viewport() == board.stage,"impacto no tabuleiro")
 		var result: Dictionary = game.pending
-		duel.timeline.custom_step(2.0)
+		check(caption.visible and caption.text == result.message and duel.vignette.get_shader_parameter("show_result"), "rodapé mostra apenas o resultado")
+		duel.timeline.custom_step(1.4)
 		check(duel.tags.is_empty(), "remove identificações após o combate")
 		check(not duel.visible and not game.board.grid.has(FROM),"fim do combate")
 		check(game.board.grid.get(TO) == result.winner,"sobrevivente ou empate")

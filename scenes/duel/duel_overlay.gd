@@ -79,19 +79,15 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 		for fighter in fighters:
 			if not fighter.lost or result.tie:
 				effect.weapon(fighter.piece.special_type,fighter.origin,fighter.origin + fighter.direction * 0.96)
-	var first := "AZUL" if attacker.team == GameManager.BLUE else "VERMELHO"
-	var second := "VERMELHO" if attacker.team == GameManager.BLUE else "AZUL"
-	$Caption.text = "%s · %s   →   %s · %s" % [first, attacker.name, second, defender.name]
-	$Caption.modulate = Color.WHITE
+	$Caption.hide()
+	vignette.set_shader_parameter("show_result", false)
 	show()
 	_frame(0.0)
 	timeline = create_tween()
-	# Keep the camera travel at normal speed. Give the ranks time on screen
-	# before the strike and slow the action through the defender's reaction.
+	# Briefly frame both ranks, then play the strike and recovery at normal speed.
 	timeline.tween_method(_frame, 0.0, CLOSE_UP, CLOSE_UP)
-	timeline.tween_method(_frame, CLOSE_UP, WINDUP_END, 0.8)
-	timeline.tween_method(_frame, WINDUP_END, ADVANCE, 1.15)
-	timeline.tween_method(_frame, ADVANCE, END, END - ADVANCE)
+	timeline.tween_method(_frame, CLOSE_UP, WINDUP_END, 0.30)
+	timeline.tween_method(_frame, WINDUP_END, END, END - WINDUP_END)
 	timeline.tween_callback(_finish)
 
 func _frame(t: float) -> void:
@@ -109,6 +105,8 @@ func _frame(t: float) -> void:
 				$Shot.play()
 		$Caption.text = outcome.message
 		$Caption.modulate = Color("ffda85")
+		$Caption.show()
+		vignette.set_shader_parameter("show_result", true)
 	for fighter in fighters:
 		fighter.pose(t,IMPACT,outcome.flag_captured,outcome.bomb_disarmed)
 	var survivor := fighters[0]
