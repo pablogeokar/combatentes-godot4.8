@@ -47,6 +47,12 @@
 			loading.showPopover();
 		}
 		document.addEventListener('fullscreenchange', bringToFront);
+		// O Safari do iOS ignora user-scalable=no: bloqueia o zoom da página para que a pinça
+		// chegue ao jogo, que aproxima só o tabuleiro.
+		for (const name of ['gesturestart', 'gesturechange', 'gestureend']) {
+			document.addEventListener(name, event => event.preventDefault(), { passive: false });
+		}
+		document.addEventListener('dblclick', event => event.preventDefault(), { passive: false });
 		window.combatentesLoading = {
 			board() {
 				message.textContent = 'Preparando o tabuleiro 3D…';

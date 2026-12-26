@@ -28,11 +28,17 @@ void fragment() {
 	float edge = min(UV.x, UV.y);
 	ROUGHNESS = 0.84;
 	if (substrate == 0) {
+		shade *= 0.53;
 		float seam = min(edge, 1.0 - max(UV.x, UV.y));
 		float fault = abs(field + 0.08 * grit - 0.54);
 		float crack = (1.0 - smoothstep(0.002, 0.022, fault))
 			* (1.0 - smoothstep(0.0, 0.32, seam)) * smoothstep(0.27, 0.57, noise_at(p * 0.16));
-		shade -= 0.55 * crack;
+		shade -= 0.23 * crack;
+		float aa = max(fwidth(seam), 0.001);
+		if (local.y > -0.001) {
+			float groove = 1.0 - smoothstep(0.003, 0.005 + aa, abs(seam - 0.046));
+			shade -= 0.21 * groove * (1.0 - smoothstep(0.012, 0.045, aa));
+		}
 		shade -= 0.24 * (1.0 - smoothstep(0.0, 0.07, seam));
 	} else if (substrate == 1) {
 		shade += 0.15 * sin(53.0 * p.y + field * 15.0);

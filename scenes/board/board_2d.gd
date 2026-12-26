@@ -110,15 +110,20 @@ func _zoom(factor: float, point: Vector2) -> void:
 		rig.zoom_at(factor, point)
 		_hover(GameManager.NONE)
 
+# Dois dedos: afastar ou aproximar faz zoom; mover os dois juntos arrasta a visão.
 func _pinch(event: InputEventScreenDrag) -> void:
 	var previous := press_point.distance_to(second_point)
+	var middle := (press_point + second_point) * 0.5
 	if event.index == finger:
 		press_point = event.position
 	else:
 		second_point = event.position
 	var distance := press_point.distance_to(second_point)
+	var center := (press_point + second_point) * 0.5
 	if minf(previous, distance) > 5.0:
-		_zoom(distance / previous, (press_point + second_point) * 0.5)
+		_zoom(distance / previous, center)
+	if GameManager.phase in [GameManager.Phase.SETUP, GameManager.Phase.PLAY]:
+		rig.pan(middle, center)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:

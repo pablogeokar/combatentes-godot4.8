@@ -74,6 +74,21 @@ func zoom_at(factor: float, point: Vector2) -> void:
 		zoom_center = Vector3.ZERO
 	orbit(Vector2.ZERO)
 
+# Ponto do chão (y = 0) sob um ponto da tela do tabuleiro.
+func ground_at(point: Vector2) -> Vector3:
+	var pixel := point * Vector2(camera.get_viewport().size) / canvas.size
+	var origin := camera.project_ray_origin(pixel)
+	var ray := camera.project_ray_normal(pixel)
+	return origin - ray * origin.y / ray.y
+# Arrasta a visão com zoom para que o chão sob `from` passe a ficar sob `to`.
+func pan(from: Vector2, to: Vector2) -> void:
+	if zoom <= 1.0 or amount > 0 or from.is_equal_approx(to):
+		return
+	# A câmera anda (1 - 1/zoom) vezes o deslocamento do centro do zoom.
+	var shift := (ground_at(from) - ground_at(to)) / (1.0 - 1.0 / zoom)
+	var edge := Vector3(5, 0, 5)
+	zoom_center = (zoom_center + Vector3(shift.x, 0, shift.z)).clamp(-edge, edge)
+	orbit(Vector2.ZERO)
 func orbit(delta: Vector2) -> void:
 	angles.x = wrapf(angles.x - delta.x * 0.32, -180, 180)
 	angles.y = clampf(angles.y + delta.y * 0.19, MIN_PITCH, MAX_PITCH)

@@ -1,12 +1,13 @@
 @tool
 extends Node3D
 
+const COMPASS := preload("res://assets/models/compass.glb")
 const SURFACE := preload("res://scenes/board/three_d/surface.gdshader")
 const WATER := preload("res://scenes/board/three_d/water.gdshader")
 const STONES := ["c6b491", "b8aa8b", "aaa588", "cdbd9f", "a7a383", "beb092"]
-const WOOD := Color("76482e")
-const STEEL := Color("625d54")
-const BRASS := Color("be8746")
+const WOOD := Color("61341f")
+const STEEL := Color("393e3c")
+const BRASS := Color("c3914e")
 const CORNERS := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
 
 @export_range(0.11, 0.25) var tile_height := 0.16
@@ -59,7 +60,7 @@ func rebuild() -> void:
 			var cell := Vector2i(x, z)
 			if cell in flooded:
 				continue
-			_block(0, cell_center(cell), Vector3(0.98, tile_height, 0.98), Color(STONES[rng.randi_range(0, 5)]), 0.024)
+			_slab(cell_center(cell), Color(STONES[rng.randi_range(0, 5)]))
 	_frame()
 	for i in batches.size():
 		var mesh := MeshInstance3D.new()
@@ -69,6 +70,27 @@ func rebuild() -> void:
 		mesh.mesh = batches[i].commit()
 		add_child(mesh)
 	batches.clear()
+
+# Chamfered limestone with continuous top UVs for the engraved border.
+func _slab(center: Vector3, color: Color) -> void:
+	var rim: Array[Vector3] = []
+	for i in 4:
+		var corner: Vector2 = CORNERS[i]
+		var cut := 0.059 + 0.012 * sin(center.x * 9 + center.z * 12 + i)
+		for neighbor in [(i + 3) % 4, (i + 1) % 4]:
+			var v := corner.lerp(CORNERS[neighbor], cut)
+			rim.append(Vector3(v.x, 0, v.y) * 0.49)
+	for i in 8:
+		var a := rim[i]
+		var b := rim[(i + 1) % 8]
+		for v in [Vector3.ZERO, a * 0.944, b * 0.944]:
+			batches[0].set_color(color)
+			batches[0].set_uv(Vector2(v.x, v.z) / (0.98 * 0.944) + Vector2.ONE * 0.5)
+			batches[0].add_vertex(center + v)
+		var lo := center + Vector3.DOWN * 0.026
+		_face(0, [center + a * 0.944, lo + a, lo + b, center + b * 0.944], color.lightened(0.14))
+		var foot := center + Vector3.DOWN * tile_height
+		_face(0, [lo + a, foot + a, foot + b, lo + b], color.darkened(0.35))
 
 func _face(id: int, points: Array, color: Color) -> void:
 	var batch := batches[id]
@@ -110,6 +132,12 @@ func _stone(id: int, center: Vector3, radius: float, height: float, color: Color
 		_face(id, [upper[i], upper[j], center + Vector3.UP * height], color.lightened(0.08))
 
 func _frame() -> void:
+	# Batch the four Blender inlays with the other hardware.
+	var ornament := COMPASS.instantiate()
+	var rose := (ornament.get_child(0) as MeshInstance3D).mesh.surface_get_arrays(0)
+	var positions: PackedVector3Array = rose[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = rose[Mesh.ARRAY_COLOR]
+	ornament.free()
 	_block(1, Vector3.DOWN * tile_height, Vector3(10.74, 0.38, 10.74), WOOD.darkened(0.45), 0.028)
 	for i in 4:
 		var out := Vector3.RIGHT.rotated(Vector3.UP, PI / 2 * i).round()
@@ -119,20 +147,32 @@ func _frame() -> void:
 			_block(rail[4], out * float(rail[0]) + Vector3.UP * float(rail[2]), size, rail[3], 0.013)
 		_block(2, out * 5.365 - Vector3.UP * (tile_height + 0.21),
 			out.abs() * 0.044 + along.abs() * 10.74 + Vector3.UP * 0.075, STEEL, 0.009)
-		for k in range(-6, 7):
-			var pos := out * 5.325 + along * k * 0.74
-			if k % 4 == 0:
-				_block(2, pos + Vector3.UP * 0.074, out.abs() * 0.15 + along.abs() * 0.38 + Vector3.UP * 0.11, BRASS, 0.01)
-				for side in [-1, 1]:
-					_stone(2, pos + along * side * 0.12 + Vector3.UP * 0.074, 0.035, 0.026, STEEL)
-			else:
-				_stone(2, pos + Vector3.UP * 0.052, 0.037, 0.028, BRASS)
+		# Thin brass stringers and cell-aligned markers set into the walnut.
+		for radius in [5.027, 5.118, 5.244, 5.36]:
+			var height := 0.057 if radius > 5.3 else (0.047 if radius < 5.1 else 0.017)
+			_block(2, out * radius + Vector3.UP * height,
+				out.abs() * 0.018 + along.abs() * 9.35 + Vector3.UP * 0.01, BRASS, 0.003)
+		for k in range(-4, 5):
+			var point := out * 5.18 + along * k + Vector3.UP * 0.016
+			var width := 0.16 if k == 0 else 0.083
+			_face(2, [point - out * 0.06, point - along * width, point + out * 0.06, point + along * width], BRASS)
+			_stone(2, point, 0.027, 0.013, STEEL)
+		for k in range(-4, 5, 2):
+			var pos := out * 5.325 + along * k
+			_block(2, pos + Vector3.UP * 0.074, out.abs() * 0.15 + along.abs() * 0.38 + Vector3.UP * 0.11, BRASS, 0.01)
+			_block(2, pos - out * 0.006 + Vector3.UP * 0.058,
+				out.abs() * 0.165 + along.abs() * 0.15 + Vector3.UP * (tile_height + 0.36), STEEL, 0.01)
+			for side in [-1, 1]:
+				_stone(2, pos + along * side * 0.12 + Vector3.UP * 0.074, 0.035, 0.026, STEEL)
+				_stone(2, pos + along * side * 0.5 + Vector3.UP * 0.052, 0.032, 0.02, BRASS)
 		var corner := (out + along) * 5.195
 		_block(2, corner + Vector3.UP * 0.09, Vector3(0.41, 0.33, 0.41), BRASS, 0.024)
-		_stone(2, corner + Vector3.UP * 0.09, 0.104, 0.033, STEEL)
-		_stone(2, corner + Vector3.UP * 0.123, 0.065, 0.028, BRASS)
+		for idx in rose[Mesh.ARRAY_INDEX]:
+			batches[2].set_color(colors[idx])
+			batches[2].set_uv(Vector2.ZERO)
+			batches[2].add_vertex(corner + Vector3.UP * 0.09 + positions[idx])
 		for axis in [along, out]:
-			_block(2, corner - axis * 0.38 + Vector3.UP * 0.09, Vector3(0.39, 0.086, 0.39) - axis.abs() * 0.04, BRASS, 0.014)
+			_block(2, corner - axis * 0.37 + Vector3.UP * 0.09, Vector3(0.39, 0.086, 0.39) - axis.abs() * 0.06, BRASS, 0.014)
 			_stone(2, corner - axis * 0.46 + Vector3.UP * 0.09, 0.042, 0.029, STEEL)
 
 func _lake(center: Vector3, grain: Texture2D) -> void:
@@ -161,3 +201,48 @@ func _lake(center: Vector3, grain: Texture2D) -> void:
 					var side := along * 0.016
 					for signum in [-1, 1]:
 						_face(3, [base - side * signum, base + side * signum, tip], Color("92934a"))
+	# Use a separate seed so shoreline details do not change the paving.
+	var previous_state := rng.state
+	rng.seed = variation_seed + int(center.x) + 29
+	for corner: Vector2 in CORNERS:
+		var dir := Vector3(corner.x, 0, corner.y)
+		var bank := lake.position + Vector3.UP * 0.005
+		var x := Vector3.RIGHT * corner.x
+		var z := Vector3.BACK * corner.y
+		var rim := [bank + dir, bank + dir - x * 0.36, bank + dir - z * 0.36]
+		if corner.x != corner.y:
+			rim.reverse()
+		_face(3, rim, Color("635d43"))
+		var rock := center + dir * 0.87 + Vector3.DOWN * 0.113
+		_stone(3, rock, 0.14, 0.205, Color("68624f"))
+		_stone(3, rock - dir * 0.097, 0.12, 0.142, Color("887960"))
+		if show_moss and corner.x * corner.y == signf(center.x):
+			var pool := lake.position + Vector3.UP * 0.008
+			var side := dir.cross(Vector3.UP)
+			_lily(pool + dir * 0.525, 0.133, true)
+			_lily(pool + dir * 0.475 + side * 0.164, 0.085, false)
+			_lily(pool + dir * 0.52 - side * 0.15, 0.066, false)
+			for k in range(-1, 2):
+				var base: Vector3 = rock - dir * 0.093 + side * k * 0.057 + Vector3.UP * 0.083
+				var tip := base + Vector3.UP * (0.25 - 0.048 * k) - dir * 0.046
+				for axis in [Vector3.RIGHT, Vector3.BACK]:
+					for face in [-1, 1]:
+						var w: Vector3 = axis * 0.009 * face
+						_face(3, [base - w, base + w, tip + w, tip - w], Color("647339"))
+						var head := tip + Vector3.UP * 0.076
+						_face(3, [tip - 2*w, tip + 2*w, head + w, head - w], Color("884320"))
+	rng.state = previous_state
+
+func _lily(p: Vector3, radius: float, flower: bool) -> void:
+	for i in 13:
+		var a := Vector3.RIGHT.rotated(Vector3.DOWN, i * TAU / 14)
+		var b := Vector3.RIGHT.rotated(Vector3.DOWN, (i + 1) * TAU / 14)
+		_face(3, [p, p + a * radius, p + b * radius], Color("54723e") if i % 2 else Color("617e42"))
+	if flower:
+		for i in 8:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8)
+			var mid := p + axis * 0.043 + Vector3.UP * 0.02
+			var edge := axis.cross(Vector3.UP) * 0.023
+			var tip := p + axis * 0.073 + Vector3.UP * (0.046 + 0.015 * (i % 2))
+			_face(3, [p, mid - edge, tip, mid + edge], Color("fff3d3"))
+		_stone(3, p, 0.029, 0.038, Color("ecab30"))
