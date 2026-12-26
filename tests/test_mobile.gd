@@ -47,7 +47,7 @@ func run() -> void:
 	check(not board.follow_moves, "câmera por toque")
 	await tap_button(hud.camera)
 	var token: PieceData = game.board.grid[Vector2i(9, 9)]
-	tap(board.get_global_transform() * board.rect(Vector2i(9, 9)).get_center())
+	tap(board.get_global_transform() * board.cell_screen(Vector2i(9, 9)))
 	check(game.selected == Vector2i(9, 9), "seleção por toque")
 	for dims: Vector2i in [Vector2i(320, 568), Vector2i(568, 320), Vector2i(390, 844), Vector2i(844, 390), Vector2i(768, 1024), Vector2i(1024, 768)]:
 		root.size = dims
@@ -67,7 +67,7 @@ func run() -> void:
 			ending.hide()
 	root.size = Vector2i(390, 844)
 	await process_frame
-	var target: Vector2 = board.get_global_transform() * board.rect(Vector2i.ZERO).get_center()
+	var target: Vector2 = board.get_global_transform() * board.cell_screen(Vector2i.ZERO)
 	touch(target, true)
 	await create_timer(0.52).timeout
 	touch(target, false)
@@ -75,6 +75,24 @@ func run() -> void:
 	check(game.selected == Vector2i(9, 9), "marcar não ataca")
 	await tap_button(hud.action)
 	check(game.phase == game.Phase.PLAY, "início por toque")
+	var bar = main.match_bar
+	check(bar.visible and not hud.visible and not main.get_node("HUD").visible, "só a barra superior durante a partida")
+	await tap_button(bar.journal)
+	check(bar.drawer.visible, "diário abre por toque")
+	for dims in [Vector2i(844, 390), Vector2i(320, 568), Vector2i(390, 844)]:
+		root.size = dims
+		await process_frame
+		await process_frame
+		var screen := root.get_visible_rect().grow(1)
+		check(screen.encloses(bar.drawer.get_global_rect()), "diário visível %s" % dims)
+		check(bar.get_global_rect().end.y <= board.get_global_rect().position.y + 1, "barra fora do tabuleiro")
+		for item in [bar.follow, bar.journal, bar.fullscreen, bar.exit]:
+			check(screen.encloses(item.get_global_rect()), "controle de partida visível")
+		for square in [Vector2i.ZERO, Vector2i(9, 0), Vector2i(0, 9), Vector2i(9, 9)]:
+			var pixel: Vector2 = board.cell_screen(square)
+			check(board.cell_at(pixel) == square and Rect2(Vector2.ZERO, board.size).has_point(pixel), "grade na partida %s" % dims)
+	await tap_button(bar.journal)
+	check(not bar.drawer.visible, "fechar diário")
 	var origin := Vector2i.ZERO
 	var dest := Vector2i.ZERO
 	for cell in game.board.grid:
@@ -82,8 +100,8 @@ func run() -> void:
 			origin = cell
 			dest = game.board.get_valid_moves(cell)[0]
 			break
-	tap(board.get_global_transform() * board.rect(origin).get_center())
-	tap(board.get_global_transform() * board.rect(dest).get_center())
+	tap(board.get_global_transform() * board.cell_screen(origin))
+	tap(board.get_global_transform() * board.cell_screen(dest))
 	check(game.phase == game.Phase.MOVING, "jogada por toque")
 	root.size = Vector2i(844, 390)
 	await create_timer(1.05).timeout

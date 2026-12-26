@@ -55,7 +55,8 @@ func rules() -> void:
 	check(b.check_game_over() == BoardLogic.DRAW, "bloqueio simultâneo")
 
 func mouse(cell: Vector2i, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
-	press_at(Vector2(83, 83) + Vector2(cell) * 70.4, button)
+	var board := root.get_node("Main/Board2D") as Control
+	press_at(board.get_transform() * board.cell_screen(cell), button)
 
 func press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
@@ -148,9 +149,9 @@ func strategy() -> void:
 
 func check_duel_layers(main: Node, game: Node) -> void:
 	var board := main.get_node("Board2D") as Control
-	var attacker: PieceView = board.views[game.selected]
+	var attacker: MeshInstance3D = board.views[game.selected]
 	var overlay := main.get_node("DuelOverlay") as Control
-	check(overlay.visible and overlay.is_greater_than(board) and attacker.z_index <= overlay.z_index,
+	check(overlay.visible and overlay.is_greater_than(board) and attacker.get_viewport() == board.stage,
 		"duelo acima da ficha atacante")
 
 func concealment(main: Node, game: Node) -> void:
@@ -163,23 +164,61 @@ func concealment(main: Node, game: Node) -> void:
 	b.grid[Vector2i(9, 9)] = PieceData.new(P.FLAG)
 	b.grid[Vector2i(0, 0)] = PieceData.new(P.FLAG, RED)
 	b.grid[Vector2i(1, 7)] = PieceData.new(P.SPY)
+	var bell := main.get_node("TurnBell") as AudioStreamPlayer
+	check(not bell.playing, "sem campainha durante o posicionamento")
 	game.start()
+	check(bell.playing and bell.bus == &"SFX", "campainha no primeiro turno contra a IA")
+	bell.stop()
 	game.turn = RED
 	game.request_move(Vector2i(4, 5), dest)
 	check(game.phase == game.Phase.MOVING, "aproximação vermelha")
 	await game.duel_started
 	check_duel_layers(main, game)
 	await game.changed
+	check(bell.playing, "campainha após o duelo da IA")
 	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
 	check("General" not in game.history[0], "diário sem patente")
-	var hidden := false
-	for view in main.get_node("Board2D/Units").get_children():
-		if view.data == red:
-			hidden = view.get_node("Fog").visible and not view.get_node("Badge").visible and not view.get_node("Portrait").visible
-	check(hidden, "ficha oculta depois do duelo")
+	var board := main.get_node("Board2D")
+	var survivor: MeshInstance3D = board.views[dest]
+	check(survivor.mesh == board.models.model(PieceData.new(P.FLAG, RED)), "sentinela oculta depois do duelo")
 	mouse(dest, MOUSE_BUTTON_RIGHT)
 	check(red.suspicion == 1, "pode marcar sobrevivente")
 	game.reset()
+
+func check_board_projection(board: Control) -> void:
+	# Use a reproducible angle without changing the player’s saved view.
+	board.rig.angles = board.rig.DEFAULT
+	board.rig.orbit(Vector2.ZERO)
+	var stage: SubViewport = board.get_node("Map/Stage")
+	var camera := stage.get_camera_3d()
+	check(camera.projection == Camera3D.PROJECTION_PERSPECTIVE and camera.rotation_degrees.x >= -82.01, "câmera inclinada")
+	var unique := {}
+	for kind in range(1, 13):
+		var mesh: ArrayMesh = board.models.model(PieceData.new(kind, BLUE))
+		unique[mesh] = true
+		var bounds := mesh.get_aabb()
+		var footprint := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
+		check(absf(bounds.position.y) < 0.002 and Rect2(-0.5, -0.5, 1, 1).encloses(footprint), "encaixe da peça %d" % kind)
+		check(mesh == board.models.model(PieceData.new(kind, BLUE)), "malha compartilhada %d" % kind)
+		check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 0.6, "miniatura %d" % kind)
+		check(board.models.model(PieceData.new(kind, RED)) == board.models.model(PieceData.new(P.SPY, RED)), "patente adversária oculta")
+	check(unique.size() == 12, "doze modelos distintos")
+	var model := stage.get_node("Scene/Board")
+	var rules := BoardLogic.new()
+	for x in 10:
+		for z in 10:
+			var cell := Vector2i(x, z)
+			var center: Vector3 = model.cell_center(cell)
+			var screen := camera.unproject_position(center) * board.size / Vector2(stage.size)
+			check(board.cell_at(screen) == cell and Rect2(Vector2.ZERO, board.size).has_point(screen), "projeção 3D %s" % cell)
+			if board.views.has(cell):
+				var top := camera.unproject_position(center + Vector3.UP * 0.72) * board.size / Vector2(stage.size)
+				check(board.cell_at(top) == cell, "seleção acima da base %s" % cell)
+			var flooded := false
+			for lake in [model.get_node("LeftLake"), model.get_node("RightLake")]:
+				var bounds: AABB = lake.get_aabb()
+				flooded = flooded or bounds.grow(0.1).has_point(center - lake.position)
+			check(flooded == rules.is_lake(cell), "água 3D %s" % cell)
 
 func run() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -189,6 +228,7 @@ func run() -> void:
 	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
+	check_board_projection(main.get_node("Board2D"))
 	await process_frame
 	var game = root.get_node("GameManager")
 	press_at(Vector2(1180, 465))
@@ -213,29 +253,35 @@ func run() -> void:
 	b.grid[Vector2i(0, 4)] = PieceData.new(P.FLAG, RED)
 	b.grid[Vector2i(9, 0)] = PieceData.new(P.SPY, RED)
 	game.start()
+	var board_view := main.get_node("Board2D")
+	board_view.rig.orbit(Vector2(55, 24))
+	var overview: Transform3D = board_view.camera.transform
 	mouse(a)
 	mouse(Vector2i(0, 5))
 	check(game.phase == game.Phase.MOVING and b.grid.has(a), "aguarda deslocamento")
-	var moving: PieceView = main.get_node("Board2D").views[a]
+	var moving: MeshInstance3D = main.get_node("Board2D").views[a]
 	var initial := moving.position
 	mouse(Vector2i(9, 9))
 	await create_timer(0.4).timeout
 	var map := main.get_node("Board2D/Map") as TextureRect
-	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
+	var rig = main.get_node("Board2D").rig
+	check(rig.amount > 0.95 and rig.focus.is_equal_approx(moving.position), "foco durante deslocamento")
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
-	check(main.get_node("HUD").get_global_position() == main.get_global_position() + Vector2(808, 20), "HUD fixo")
-	check(moving.position.y < initial.y and moving.position.y > initial.y - 70, "posição intermediária")
+	check(not main.get_node("HUD").visible and main.match_bar.visible, "barra de partida sem painel lateral")
+	check(main.match_bar.get_global_rect().end.y <= main.get_node("Board2D").get_global_rect().position.y + 1, "barra acima do tabuleiro")
+	check(moving.position.z < initial.z and moving.position.z > initial.z - 1 and moving.position.y > 0, "posição intermediária")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
 	check(game.turn == RED, "turno da IA")
-	check(map.scale == Vector2.ONE and map.position == Vector2.ZERO, "visão geral após movimento")
+	check(rig.amount > 0.95 and map.scale == Vector2.ONE, "movimento sem batalha mantém foco")
 	await game.movement_started
 	check(game.phase == game.Phase.MOVING and game.turn == RED, "animação da IA")
 	await create_timer(0.4).timeout
-	check(map.scale.x > 1.3, "acompanhamento da IA")
+	check(rig.amount > 0.95 and rig.focus.z < 0, "acompanhamento da IA")
 	await game.changed
 	check(game.turn == BLUE and game.ply == 2, "resposta da IA")
-	press_at(Vector2(1220, 35))
+	check(is_zero_approx(rig.amount) and board_view.camera.transform.is_equal_approx(overview), "visão geral no início do próximo turno")
+	press_at(main.match_bar.follow.get_global_rect().get_center() - main.global_position)
 	check(not main.get_node("Board2D").follow_moves, "controle de câmera")
 	mouse(Vector2i(0, 5))
 	mouse(Vector2i(0, 4))
@@ -246,7 +292,7 @@ func run() -> void:
 	check(game.phase == game.Phase.DUEL and b.grid.size() == 4, "duelo pendente")
 	mouse(Vector2i(9, 9))
 	check(game.selected == Vector2i(0, 5), "bloqueio de entrada")
-	await create_timer(2.4).timeout
+	await game.changed
 	check(game.phase == game.Phase.GAME_OVER and game.winner == BLUE and b.grid.size() == 3, "captura")
 	var ending := main.get_node("EndScreen") as Control
 	var music := main.get_node("Music") as AudioStreamPlayer
@@ -254,6 +300,7 @@ func run() -> void:
 	check(music.playing and music.stream == preload("res://assets/sounds/comemoracao.mp3"), "música de vitória")
 	press_at(Vector2(1110, 760))
 	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "menu após vitória")
+	check(main.get_node("HUD").visible and not main.match_bar.visible, "painel restaurado")
 	check(not ending.visible and music.playing and music.stream == main.board_music, "música do tabuleiro")
 	game.start()
 	game.board.grid.clear()

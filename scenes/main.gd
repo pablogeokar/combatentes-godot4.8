@@ -17,6 +17,9 @@ const TIPS := [
 	"Imóvel. Só o Cabo Armeiro pode desarmá-la.", "Imóvel. Proteja sua bandeira para evitar a derrota."
 ]
 var compact := false
+var in_match := false
+var last_bell_ply := -1
+var match_bar := preload("res://scenes/match_bar.gd").new()
 var mobile_hud := preload("res://scenes/mobile_hud.gd").new()
 var screen_button: Button
 var status: Label
@@ -74,6 +77,8 @@ func _fullscreen() -> bool:
 	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 
 func _sync_screen_button() -> void:
+	if match_bar.is_node_ready():
+		match_bar.fullscreen.text = "Em janela" if _fullscreen() else "Tela cheia"
 	screen_button.text = "Sair da tela cheia" if _fullscreen() else "Tela cheia"
 
 func _toggle_screen() -> void:
@@ -95,7 +100,7 @@ func _ready() -> void:
 	var follow := CheckButton.new()
 	follow.name = "FollowMoves"
 	follow.text = "Câmera"
-	follow.tooltip_text = "Acompanhar a peça durante a jogada"
+	follow.tooltip_text = "Aproximar ao selecionar e acompanhar jogadas"
 	follow.position = Vector2(312, 0)
 	follow.size = Vector2(132, 30)
 	follow.button_pressed = $Board2D.follow_moves
@@ -155,12 +160,15 @@ func _ready() -> void:
 		option.pressed.connect(_set_level.bind(i))
 		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
-	label("Clique direito em um rival para marcar suspeitas.", 0, 577, 444, 16, MUTED)
+	label("Arraste para girar e inclinar. R restaura a câmera.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
 	legend = label("●   Movimento      ■   Ataque em vermelho\nPatentes iguais eliminam ambas as peças.", 0, 628, 444, 16, MUTED)
 	shuffle = button("Auto-Posicionar", 636, false)
 	shuffle.pressed.connect(GameManager.shuffle_blue)
 	action = button("Iniciar partida", 702, true)
 	action.pressed.connect(_action)
+	match_bar.name = "MatchBar"
+	add_child(match_bar)
+	move_child(match_bar, $DuelOverlay.get_index())
 	add_child(mobile_hud)
 	move_child(mobile_hud, $DuelOverlay.get_index())
 	get_viewport().size_changed.connect(_layout)
@@ -189,7 +197,16 @@ func _layout() -> void:
 	compact = mobile or stacked or window_size.y < 640 or window_size.x < 940
 	var board := $Board2D
 	board.cancel_touch()
-	if compact:
+	if in_match:
+		var bar_height := match_bar.arrange(area, compact, stacked)
+		var available := area.size - Vector2(0, bar_height)
+		var factor := minf(available.x, available.y) / 760.0
+		board.scale = Vector2.ONE * factor
+		board.position = area.position + Vector2(0, bar_height)
+		board.fit_view(available / factor)
+	else:
+		board.fit_view(Vector2(760, 760))
+	if not in_match and compact:
 		var factor := minf(area.size.x / 784.0, area.size.y / 1270.0) if stacked else minf(area.size.x / 1572.0, area.size.y / 792.0)
 		var height := minf(area.size.y / factor - 24.0, 1500.0) if stacked else 760.0
 		var origin := area.get_center() - Vector2(380 if stacked else 770, height / 2) * factor
@@ -198,7 +215,7 @@ func _layout() -> void:
 		mobile_hud.position = origin + Vector2(0 if stacked else 780, 0) * factor
 		mobile_hud.scale = board.scale
 		mobile_hud.arrange(stacked, height)
-	else:
+	elif not in_match:
 		board.scale = Vector2.ONE
 		board.position = Vector2(20, 20)
 	$DuelOverlay.fit_screen(area, compact)
@@ -207,8 +224,11 @@ func _layout() -> void:
 	queue_redraw()
 
 func _update_visibility() -> void:
-	$HUD.visible = not compact and not $EndScreen.visible
-	mobile_hud.visible = compact and not $EndScreen.visible
+	$HUD.visible = not in_match and not compact and not $EndScreen.visible
+	mobile_hud.visible = not in_match and compact and not $EndScreen.visible
+	match_bar.visible = in_match and not $EndScreen.visible
+	if not match_bar.visible:
+		match_bar.close_journal()
 
 func _set_level(level: OpponentAI.Level) -> void:
 	if GameManager.phase == GameManager.Phase.SETUP:
@@ -288,9 +308,17 @@ func refresh() -> void:
 	var game := GameManager
 	var setup := game.phase == game.Phase.SETUP
 	var over := game.phase == game.Phase.GAME_OVER
+	if setup or over:
+		last_bell_ply = -1
+		$TurnBell.stop()
+	elif game.ply != last_bell_ply and game.is_local_turn_ready():
+		last_bell_ply = game.ply
+		$TurnBell.play()
 	if over and game.winner != BoardLogic.DRAW:
 		if not $EndScreen.visible:
 			var won := game.winner == game.BLUE
+			match_bar.hide()
+			match_bar.close_journal()
 			mobile_hud.hide()
 			$HUD.hide()
 			$Music.stream = WIN_MUSIC if won else LOSS_MUSIC
@@ -305,6 +333,10 @@ func refresh() -> void:
 		_update_visibility()
 		$Music.stream = board_music
 		$Music.play()
+	if game.phase in [game.Phase.PLAY, game.Phase.SETUP, game.Phase.GAME_OVER] and in_match != (game.phase == game.Phase.PLAY):
+		in_match = game.phase == game.Phase.PLAY
+		leaving = false
+		_layout()
 	var counts := [0, 0]
 	for unit in game.board.grid.values():
 		counts[unit.team] += 1
@@ -372,7 +404,9 @@ func refresh() -> void:
 	elif not setup and game.turn == game.RED:
 		detail.text = "O adversário está escolhendo sua jogada."
 
-	if compact:
+	if in_match:
+		match_bar.refresh(counts)
+	elif compact:
 		mobile_hud.refresh()
 
 func _online_summary(won: bool) -> String:
@@ -389,7 +423,7 @@ func _online_summary(won: bool) -> String:
 			reason = "O adversário abandonou a partida." if won else "Você ficou desconectado por tempo demais."
 	return "%s     •     Turno %02d     •     vs %s" % [reason, ceili(game.ply / 2.0), game.opponent_name]
 func _draw() -> void:
-	if compact:
+	if compact or in_match:
 		return
 	for y in [215, 578]:
 		draw_line(Vector2(808, y), Vector2(1252, y), Color("#465550"), 1)

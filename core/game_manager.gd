@@ -74,6 +74,12 @@ func start() -> void:
 		phase = Phase.PLAY
 		changed.emit()
 
+func is_local_turn_ready() -> bool:
+	if phase != Phase.PLAY or turn != BLUE:
+		return false
+	# Online moves are animated before the server confirms play or game over.
+	return not online or (Network.connected and ply == int(_last_state.view.ply))
+
 func click(pos: Vector2i, right: bool) -> void:
 	if turn != BLUE or phase not in [Phase.SETUP, Phase.PLAY]:
 		return
