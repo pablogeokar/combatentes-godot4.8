@@ -2,12 +2,17 @@ extends RefCounted
 
 const P := PieceData.PieceType
 const SHADER := preload("res://scenes/duel/fighter.gdshader")
+const GHOST := preload("res://scenes/duel/ghost.gdshader")
+const Smoke := preload("res://scenes/duel/smoke.gd")
+var smoke: MeshInstance3D
+var ghost := ShaderMaterial.new()
 var view: MeshInstance3D
 var piece: PieceData
 var origin: Vector3
 var initial_yaw: float
 var direction: Vector3
-var material := ShaderMaterial.new()
+var solid := ShaderMaterial.new()
+var material := solid
 var yaw: float
 var lost: bool
 var ring := MeshInstance3D.new()
@@ -25,6 +30,11 @@ func _init(node: MeshInstance3D, data: PieceData, mesh: ArrayMesh, facing: Vecto
 	material.set_shader_parameter("grain", mesh.surface_get_material(0).albedo_texture)
 	material.set_shader_parameter("enemy", piece.team == PieceData.Team.RED)
 	view.material_override = material
+	if lost:
+		ghost.shader = GHOST
+		ghost.set_shader_parameter("grain", mesh.surface_get_material(0).albedo_texture)
+		smoke = Smoke.new()
+		view.add_child(smoke)
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.36
 	rim.outer_radius = 0.388
@@ -45,6 +55,9 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 	var prep := smoothstep(0.19, impact - 0.14, time)
 	var strike := smoothstep(impact - 0.14, impact, time)
 	var after := time - impact
+	var spirit := lost and after >= 0.24
+	material = ghost if spirit else solid
+	view.material_override = material
 	var hold := 1.0 - smoothstep(0.12, 0.54, after)
 	var ready := prep * hold
 	var action := strike * hold
@@ -108,17 +121,23 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 			left = pivot(Vector3(-0.16,0.756,0), Vector3(-10,0,0) * (ready - action))
 			twist = 18 * ready - 27 * action
 		P.FLAG:
-			lean = 78 * fall
+			lean = 30 * fall
 		P.BOMB:
 			twist = 120 * fall
 	if lost and not capture and kind != P.BOMB:
-		lean -= 48 * fall
-		advance -= 0.18 * fall
+		lean -= 27 * kick + 6 * fall
+		advance -= 0.105 * fall
 	view.position = origin + direction * advance + direction.cross(Vector3.UP) * side
 	view.rotation.y = lerp_angle(initial_yaw, yaw, turn)
 	material.set_shader_parameter("left_arm", left)
 	material.set_shader_parameter("right_arm", right)
 	material.set_shader_parameter("torso", pivot(Vector3(0,0.49,0), Vector3(lean,twist,0)))
 	material.set_shader_parameter("hit", kick * 0.65 if lost else 0.0)
-	material.set_shader_parameter("dissolve", smoothstep(0.27,0.72,after) if lost else 0.0)
+	if lost:
+		material.set_shader_parameter("age", after)
+		var rise := smoothstep(0.16,0.97,after)
+		view.position.y += 0.29 * rise
+		smoke.position.y = -0.29 * rise / view.scale.y
+		smoke.visible = after > 0.29 and after < 1.42
+		smoke.material_override.set_shader_parameter("age", after)
 	ring.visible = turn > 0.3 and fall < 0.75
