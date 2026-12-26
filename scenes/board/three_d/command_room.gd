@@ -7,11 +7,15 @@ const FLOOR := preload("res://assets/room/room.png")
 const WALL := preload("res://assets/room/wall.png")
 const FLOOR_SHADER := preload("res://scenes/board/three_d/room_floor.gdshader")
 const GLOW := preload("res://scenes/board/three_d/lamp_glow.gdshader")
+const FLAME := preload("res://scenes/board/three_d/lamp_flame.gdshader")
+const LIGHT_ENERGY := 2.1
 const WIDTH := 14.2
 const DEPTH := 13.2
 const FLOOR_Y := -3.2
 
 var lights: Array[OmniLight3D] = []
+# Por luminária: materiais que oscilam junto com a luz (vidro, chama e halos).
+var lamps: Array[Dictionary] = []
 var time := 0.0
 
 func _ready() -> void:
@@ -123,10 +127,16 @@ func _lantern(at: Vector3) -> void:
 	_lathe(lamp, Vector3.UP * 0.14, 0.385, 0.385, 0.045, brass)
 	_lathe(lamp, Vector3.UP * 0.23, 0.38, 0.26, 0.14, iron)
 	_lathe(lamp, Vector3.UP * 0.32, 0.32, 0.32, 0.06, brass)
-	var glass := _finish(Color("ffd37d"))
+	# Vidro fosco aceso: emissão forte e um pouco translúcido para a chama aparecer.
+	var glass := _finish(Color("ffd9a0"))
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color.a = 0.28
+	glass.roughness = 0.25
+	glass.rim_enabled = true
+	glass.rim = 0.35
 	glass.emission_enabled = true
-	glass.emission = Color("ffb448")
-	glass.emission_energy_multiplier = 0.92
+	glass.emission = Color("ff9438")
+	glass.emission_energy_multiplier = 0.7
 	var globe := SphereMesh.new()
 	globe.radius = 0.29
 	globe.height = 0.81
@@ -149,20 +159,46 @@ func _lantern(at: Vector3) -> void:
 
 	var light := OmniLight3D.new()
 	light.position = Vector3.UP * 0.72
-	light.light_color = Color("ffac54")
-	light.omni_range = 4.6
-	light.omni_attenuation = 1.35
+	light.light_color = Color("ffa24a")
+	light.light_energy = LIGHT_ENERGY
+	light.omni_range = 5.6
+	light.omni_attenuation = 1.6
+	light.light_specular = 0.6
 	lamp.add_child(light)
 	lights.append(light)
-	var aura := ShaderMaterial.new()
-	aura.shader = GLOW
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * 2.5
-	var glow := _place(lamp, quad, light.position, aura)
-	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flame := ShaderMaterial.new()
+	flame.shader = FLAME
+	flame.set_shader_parameter("seed", at.x * 1.7)
+	# Desenha depois do vidro translúcido para a chama não sumir atrás dele.
+	flame.render_priority = 1
+	var wick := QuadMesh.new()
+	wick.size = Vector2(0.2, 0.38)
+	_place(lamp, wick, Vector3.UP * 0.6, flame).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Núcleo quente pequeno e halo amplo; os dois somam luz (blend_add).
+	var auras: Array[ShaderMaterial] = []
+	for layer in [[0.75, Color("ffa04a"), 0.7, 2.0], [3.6, Color("ff8a2a"), 0.42, 2.4]]:
+		var aura := ShaderMaterial.new()
+		aura.shader = GLOW
+		aura.render_priority = 2
+		aura.set_shader_parameter("tint", layer[1])
+		aura.set_shader_parameter("strength", layer[2])
+		aura.set_shader_parameter("falloff", layer[3])
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * float(layer[0])
+		_place(lamp, quad, light.position, aura).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		auras.append(aura)
+	lamps.append({"glass": glass, "flame": flame, "auras": auras})
 
 func _process(delta: float) -> void:
 	time += delta
 	for i in lights.size():
 		var t := time + i * 3.7
-		lights[i].light_energy = 1.65 + 0.065 * sin(t * 5.2) + 0.04 * sin(t * 11.3)
+		# Soma de senos em frequências não múltiplas: tremula sem padrão visível.
+		var wave := 0.055 * sin(t * 5.2) + 0.035 * sin(t * 11.3) + 0.025 * sin(t * 17.9 + 1.3)
+		var flicker := 1.0 + wave
+		lights[i].light_energy = LIGHT_ENERGY * flicker
+		var lamp: Dictionary = lamps[i]
+		lamp.glass.emission_energy_multiplier = 0.7 * (1.0 + wave * 1.6)
+		lamp.flame.set_shader_parameter("flicker", 1.0 + wave * 2.0)
+		for aura: ShaderMaterial in lamp.auras:
+			aura.set_shader_parameter("flicker", 1.0 + wave * 1.4)
