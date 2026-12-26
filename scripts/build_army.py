@@ -6,6 +6,7 @@ import marechal
 import general
 import coronel
 import major
+import capitao
 from build_sentinel import (patch, rings, stud, lathe, pedestal, boots, hood,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
@@ -53,6 +54,9 @@ def star(x,y,z,r,color=GOLD):
 
 
 def head(rank):
+    if rank==6:
+        capitao.portrait()
+        return
     if rank==7:
         major.portrait()
         return
@@ -91,7 +95,7 @@ def head(rank):
             stud((x,.93,.104),(.017,.0055,.005),"e0c8aa")
             gem(x,.931,.11,.0056,BLACK)
             rod((x*.43,.943,.113),(x*1.57,.95,.091),.0065,hair,.004)
-            if rank in [2,3,4,6]:
+            if rank in [2,3,4]:
                 rod((side*.086,.979,.053),(side*.064,.857,.062),.009,HIDE)
             rod((x*.51,.936,.111),(x*1.48,.936,.102),.0025,"573f30")
             rod((x*.62,.925,.109),(x*1.32,.923,.102),.002,"80553d")
@@ -100,8 +104,8 @@ def head(rank):
         if rank==4:
             for sign in [-1,1]:
                 rod((0,.894,.109),(sign*.04,.884,.096),.009,hair,.004)
-    if rank in [2,3,4,6]:
-        helmet = {2:FIELD,3:"897957",4:"77774d",6:MOSS}[rank]
+    if rank in [2,3,4]:
+        helmet = {2:FIELD,3:"897957",4:"77774d"}[rank]
         def camo(j,i):
             return ([MOSS,"81734c",FIELD,"99905d"][(i//3+j//2+i%2)%4],1)
         rings([(.964,0,0),(.964,.122,.133),(.979,.119,.132),(.995,.111,.122),
@@ -117,9 +121,6 @@ def head(rank):
         if rank == 4:
             band(.991,.115,.126,.017,MOSS)
             block((0,1.01,.125),.049,.056,.021,DARK)
-        if rank == 6:
-            for x in [-.015,.015]:
-                rod((x,.989,.127),(x,1.044,.111),.007,WHITE)
     elif rank != 1:
         color = COATS[rank-1]
         rings([(.96,.093,.094),(.989,.103,.105),(1.036,.142,.132),
@@ -166,7 +167,7 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    if rank<7:
+    if rank<6:
         block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
@@ -192,6 +193,9 @@ def coat(rank,cloth):
     if rank==10:
         marechal.tunic()
         return
+    if rank==6:
+        capitao.tunic()
+        return
     if rank==7:
         major.tunic()
         return
@@ -214,13 +218,13 @@ def coat(rank,cloth):
             gem(s*.095,.596,.128,.006)
         for i in range(3):
             gem(0,.657+.046*i,.113,.007,BRASS)
-    if rank in [2,3,6]:
+    if rank in [2,3]:
         for s in [-1,1]:
             block((s*.053,.703,.112),.065,.065,.013,cloth)
             block((s*.053,.729,.121),.071,.016,.009,MOSS if rank!=3 else HIDE)
             gem(s*.053,.724,.128,.005,BRASS)
             rod((s*.118,.777,.078),(s*.127,.806,-.08),.024,HIDE)
-    if rank in [1,6]:
+    if rank==1:
         for i in range(3):
             band(.817+i*.02,.116-i*.006,.111-i*.004,.024,BLACK if rank==1 else MOSS)
         rings([(.864,.106,.106),(.873,.085,.09),(.852,.063,.066)],NAVY if rank==1 else FIELD)
@@ -263,6 +267,9 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        if rank==6:
+            capitao.sleeve(s)
+            capitao.gloves(s,elbow*1000,wrist*1000)
         if rank==7:
             major.glove(s,elbow*1000,wrist*1000)
         if rank==8:
@@ -282,6 +289,8 @@ def arms(rank,cloth):
             coronel.shoulder(s)
         elif rank==7:
             major.shoulder(s)
+        elif rank==6:
+            capitao.shoulder(s)
         elif rank>=5:
             block((s*.155,.821,0),.114,.016,.066,MOSS)
             for j in range(1+(rank-5)%3):
@@ -335,10 +344,7 @@ def arms(rank,cloth):
             for h in [.69,.721,.854,.873]:
                 rod((-.174,h,.195),(-.174,h+.011,.195),.023,GOLD)
     elif rank==6:
-        block((.179,.84,.19),.067,.145,.049,BLACK)
-        rod((.199,.898,.19),(.224,1.091,.18),.007,DARK)
-        for y in [.852,.869,.886]:
-            block((.179,y,.218),.047,.005,.007,IRON)
+        capitao.handset()
     elif rank==7:
         major.dispatch()
     elif rank==8:
