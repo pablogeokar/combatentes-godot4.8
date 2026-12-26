@@ -4,6 +4,13 @@ extends Node3D
 const COMPASS := preload("res://assets/models/compass.glb")
 const SURFACE := preload("res://scenes/board/three_d/surface.gdshader")
 const WATER := preload("res://scenes/board/three_d/water.gdshader")
+const BANK := preload("res://scenes/board/three_d/bank.gdshader")
+const SAND_COLOR := preload("res://assets/textures/terrain/coast_sand_01_color.jpg")
+const SAND_NORMAL := preload("res://assets/textures/terrain/coast_sand_01_normal.jpg")
+const GRASS_COLOR := preload("res://assets/textures/terrain/grass004_color.jpg")
+const GRASS_NORMAL := preload("res://assets/textures/terrain/grass004_normal.jpg")
+# Meia largura da água em relação ao lago; o restante vira margem de areia e grama.
+const WATER_EDGE := 0.68
 const STONES := ["c6b491", "b8aa8b", "aaa588", "cdbd9f", "a7a383", "beb092"]
 const WOOD := Color("61341f")
 const STEEL := Color("393e3c")
@@ -178,7 +185,9 @@ func _frame() -> void:
 func _lake(center: Vector3, grain: Texture2D) -> void:
 	var lake := MeshInstance3D.new()
 	lake.name = "LeftLake" if center.x < 0 else "RightLake"
-	lake.mesh = PlaneMesh.new()
+	var surface := PlaneMesh.new()
+	surface.size = Vector2.ONE * 2.0 * WATER_EDGE
+	lake.mesh = surface
 	var water := ShaderMaterial.new()
 	water.shader = WATER
 	water.set_shader_parameter("grain", grain)
@@ -186,12 +195,14 @@ func _lake(center: Vector3, grain: Texture2D) -> void:
 	lake.material_override = water
 	lake.position = center + Vector3.DOWN * lake_depth
 	add_child(lake)
+	_bank(center, grain)
 	for i in 4:
 		var out := Vector3.RIGHT.rotated(Vector3.UP, PI / 2 * i).round()
 		var along := out.cross(Vector3.UP)
 		for k in range(-6, 7):
 			var r := rng.randf_range(0.066, 0.158)
-			var p := center + out * (1.0 - r - 0.085 * pow(absf(k / 6.0), 5)) + along * k * 0.135
+			# Pedras na linha d'água, deixando à mostra a areia e a grama atrás delas.
+			var p := center + out * (WATER_EDGE + 0.45 * r - 0.085 * pow(absf(k / 6.0), 5)) + along * k * 0.108
 			_stone(3, p + Vector3.DOWN * 0.104, r, rng.randf_range(0.103, 0.166), Color(STONES[rng.randi_range(0, 5)]).darkened(0.37))
 			if show_moss and rng.randf() < 0.29:
 				_stone(3, p - out * 0.055, r * 0.71, 0.048, Color("687037"))
@@ -213,15 +224,15 @@ func _lake(center: Vector3, grain: Texture2D) -> void:
 		if corner.x != corner.y:
 			rim.reverse()
 		_face(3, rim, Color("635d43"))
-		var rock := center + dir * 0.87 + Vector3.DOWN * 0.113
+		var rock := center + dir * (WATER_EDGE + 0.1) + Vector3.DOWN * 0.113
 		_stone(3, rock, 0.14, 0.205, Color("68624f"))
 		_stone(3, rock - dir * 0.097, 0.12, 0.142, Color("887960"))
 		if show_moss and corner.x * corner.y == signf(center.x):
 			var pool := lake.position + Vector3.UP * 0.008
 			var side := dir.cross(Vector3.UP)
-			_lily(pool + dir * 0.525, 0.133, true)
-			_lily(pool + dir * 0.475 + side * 0.164, 0.085, false)
-			_lily(pool + dir * 0.52 - side * 0.15, 0.066, false)
+			_lily(pool + dir * 0.45, 0.12, true)
+			_lily(pool + dir * 0.4 + side * 0.14, 0.08, false)
+			_lily(pool + dir * 0.44 - side * 0.13, 0.062, false)
 			for k in range(-1, 2):
 				var base: Vector3 = rock - dir * 0.093 + side * k * 0.057 + Vector3.UP * 0.083
 				var tip := base + Vector3.UP * (0.25 - 0.048 * k) - dir * 0.046
@@ -232,6 +243,44 @@ func _lake(center: Vector3, grain: Texture2D) -> void:
 						var head := tip + Vector3.UP * 0.076
 						_face(3, [tip - 2*w, tip + 2*w, head + w, head - w], Color("884320"))
 	rng.state = previous_state
+
+# Rampa entre a água e as casas vizinhas, com areia embaixo e grama em cima.
+func _bank(center: Vector3, grain: Texture2D) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = BANK
+	material.set_shader_parameter("sand_color", SAND_COLOR)
+	material.set_shader_parameter("sand_normal", SAND_NORMAL)
+	material.set_shader_parameter("grass_color", GRASS_COLOR)
+	material.set_shader_parameter("grass_normal", GRASS_NORMAL)
+	material.set_shader_parameter("grain", grain)
+	material.set_shader_parameter("water_edge", WATER_EDGE)
+	var batch := SurfaceTool.new()
+	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	batch.set_material(material)
+	const STEPS := 32
+	var inner := WATER_EDGE - 0.05
+	for i in STEPS:
+		for j in STEPS:
+			var quad: Array[Vector2] = []
+			for corner in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
+				quad.append(corner / STEPS * 2.0 - Vector2.ONE)
+			# Só a faixa da margem; o fundo fica escondido pela água.
+			if quad.all(func(q: Vector2) -> bool: return maxf(absf(q.x), absf(q.y)) < inner):
+				continue
+			for index in [0, 1, 2, 0, 2, 3]:
+				var q: Vector2 = quad[index]
+				var d := maxf(absf(q.x), absf(q.y))
+				var rise := smoothstep(WATER_EDGE - 0.03, 0.985, d)
+				var ripple := 0.004 * sin(q.x * 17.0 + center.x) * sin(q.y * 13.0) * rise
+				var height := -lake_depth - 0.016 + (lake_depth - 0.002) * rise + ripple
+				batch.set_uv(q)
+				batch.add_vertex(center + Vector3(q.x, height, q.y))
+	batch.generate_normals()
+	batch.index()
+	var bank := MeshInstance3D.new()
+	bank.name = "LeftBank" if center.x < 0 else "RightBank"
+	bank.mesh = batch.commit()
+	add_child(bank)
 
 func _lily(p: Vector3, radius: float, flower: bool) -> void:
 	for i in 13:
