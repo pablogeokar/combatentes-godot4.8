@@ -73,6 +73,22 @@ func run() -> void:
 	pinch.index = 1
 	send(pinch, point + Vector2(100, 0))
 	check(is_equal_approx(rig.zoom, 2.0), "zoom por pinça")
+	# Arrastar os dois dedos juntos move a visão: o chão sob o meio dos dedos acompanha.
+	var middle := board.get_global_transform().affine_inverse() * (point + Vector2(50, 0))
+	var pinch_anchor: Vector3 = rig.ground_at(middle)
+	var center_before: Vector3 = rig.zoom_center
+	var first := InputEventScreenDrag.new()
+	first.index = 0
+	for step in range(1, 11):
+		var offset := Vector2(-40, -60) * step / 10.0
+		send(first, point + offset)
+		send(pinch, point + Vector2(100, 0) + offset)
+	check(absf(rig.zoom - 2.0) < 0.05, "arrasto com dois dedos mantém o zoom")
+	check(rig.zoom_center != center_before, "arrasto com dois dedos move a visão")
+	var moved_middle := board.get_global_transform().affine_inverse() * (point + Vector2(10, -60))
+	check(rig.ground_at(moved_middle).distance_to(pinch_anchor) < 0.35, "chão acompanha os dedos")
+	send(first, point)
+	send(pinch, point + Vector2(100, 0))
 	send(pinch, point + Vector2(50, 0))
 	second.pressed = false
 	touch.pressed = false

@@ -135,7 +135,7 @@ def lining():
     for y,r in [(.155,.19),(.17,.19),(.47,.149),(.81,.117),(.895,.066)]:
         rows.append([(r*sin(a)*(1+fold(a)),y+.009*cos(9*a),r*cos(a)*(1+fold(a)))
                      for a in np.linspace(0,2*pi,65)])
-    patch(rows,LINING,.44)
+    patch(rows,"2d3529",1)
 
 
 # Two open half shells, each with an independent metal hem and front band.
@@ -165,9 +165,9 @@ def cloak(mantle):
         p = np.array(rows)
         def dye(j,i):
             light = .85+.13*cos(i*1.17)+.07*sin(i*2.42+j)
-            return CLOTH, light*(1 if mantle else .96)
-        patch(p,dye,.35,side<0)
-        patch(p*[.984,1,.984],LINING,.5,side>0)
+            return ("626744" if mantle else "454e36"), light
+        patch(p,dye,.72,side<0)
+        patch(p*[.984,1,.984],WINE,1,side>0)
         # Follow the garment contours exactly rather than using flat strips.
         hem = p[0].copy()
         hem[:,1] += .003
@@ -177,7 +177,12 @@ def cloak(mantle):
         rim[:,[0,2]] *= 1.025
         low = rim*.86 + hem*.14
         high = rim*.13 + hem*.87
-        patch([rim,low,high,hem], lambda j,i: (EDGE if j in (0,3) else IRON,1),.45,side<0)
+        for a,b,color in [(rim,low,GILT),(low,high,WINE if mantle else SHADE),(high,hem,GILT)]:
+            patch([a,b],color,1,side<0)
+        # A fine embroidered stripe parallel to the metal edging.
+        edge = p[0]*.62+p[1]*.38
+        edge[:,[0,2]] *= 1.014
+        patch([edge,edge+[0,.005,0]],GILT if mantle else COPPER,1,side<0)
         patch([rim*[.98,1,.98],hem*[.98,1,.98]], DARK,.45,side>0)
         patch([rim*[.954,1,.954],rim], DARK,.45,side<0)
         front = p[:,0].copy()
@@ -187,10 +192,10 @@ def cloak(mantle):
         inner[:,2] += .001
         inner[0,1] -= .023
         front[0,1] -= .023
-        patch(np.stack([inner,front],axis=1),IRON,.5,side<0)
-        patch(np.stack([inner,inner+[side*.003,0,.001]],axis=1),EDGE,.5,side<0)
+        patch(np.stack([inner,front],axis=1),WINE,.5,side<0)
+        patch(np.stack([inner,inner+[side*.003,0,.001]],axis=1),GILT,.5,side<0)
         for i in [1,5,10,16,24,31]:
-            stud((hem[i]+rim[i])*.5,(.004,)*3,BRASS,5)
+            stud((hem[i]+rim[i])*.5,(.0048,)*3,GILT,5)
 
 
 # The hood is lofted from the rear seam to an angular, recessed opening.
@@ -198,7 +203,10 @@ def loop(half):
     return np.array(half + [(-x,y,z) for x,y,z in half[-2::-1]])
 
 
-def hood(cloth=CLOTH):
+GILT, COPPER, WINE, SHADE = "dfb264", "996237", "762b2a", "20251e"
+
+
+def hood(cloth="50583a"):
     silhouette = loop([(0,1.116,-.006),(.039,1.096,-.013),(.07,1.032,-.014),
                        (.113,.968,-.009),(.105,.943,0),(.079,.921,.028),
                        (.037,.906,.055),(0,.891,.074)])
@@ -213,44 +221,91 @@ def hood(cloth=CLOTH):
     ridge[:,0] *= 1.08
     rear = silhouette*.77+back*.23
     rear[:,2] -= .059
-    border = np.array([0,.968,.15])
+    border = np.array([0,.968,.17])
     inside = opening*.78+border*.22
-    inside[:,2] += .005
+    inside[:,2] += .009
     patch([np.tile(back,(len(rear),1)),rear,silhouette,ridge,opening],
           lambda j,i: (cloth, .71+.21*cos(i*1.56)+j*.032),.46,True)
-    patch([opening,inside*.84+opening*.16,inside],lambda j,i: (EDGE if j==2 else IRON,1),.33,True)
-    recess = inside*.84 + border*.16 - [0,0,.05]
-    patch([inside,recess], "292916",.4,True)
-    patch([recess,np.tile([0,.974,.11],(len(recess),1))],"070705",1,True)
-    for i in [1,3,11,13]:
-        stud((inside[i]+opening[i])*.5,(.0035,)*3,BRASS,6)
+    # Nested piping and a recessed, completely anonymous face.
+    def trim(t):
+        return opening*(1-t)+inside*t
+    for a,b,col in [(0,.18,GILT),(.18,.78,SHADE),(.78,1,GILT)]:
+        patch([trim(a),trim(b)],col,.55,True)
+    recess = inside*.85 + border*.15 - [0,0,.025]
+    patch([inside,recess], "38181c",.5,True)
+    patch([recess,np.tile([0,.974,.114],(len(recess),1))],"060709",1,True)
+    for i in (1,3,5,9,11,13):
+        stud(trim(.5)[i]+[0,0,.002],(.0036,)*3,GILT,6)
+    # Raised crown seam following the ridge front to back.
+    seam = np.array([rear[0],silhouette[0],ridge[0],opening[0]])
+    patch([[p+shift for p in seam] for shift in [(-.006,.001,0),
+           (0,.005,.002),(.006,.001,0)]],COPPER,.4)
 
 
-def sentinel():
+def sentinel(section=lambda name: None):
+    section("Base e botas")
     pedestal()
     boots()
+    section("Manto")
     lining()
     cloak(False)
+    section("Pelerine")
     cloak(True)
+    section("Capuz")
     hood()
     # Fill the collar where the rolled hood meets the shoulder yoke.
     rings([(.837,.05,.088),(.891,.077,.102),(.926,.082,.105),(.942,.061,.09)],
-          LINING,(0,0,.054),18)
-    # Folded hood lining down to the fastening.
-    for side in [-1,1]:
-        patch([[(0,.874,.20),(.022*side,.875,.178),(.074*side,.914,.15)],
-               [(0,.9,.181),(.028*side,.913,.18),(.075*side,.934,.185)]],LINING,.6,side<0)
-    # Collar clasp and embroidered point.
-    patch([[(-.001,.615,.206),(.001,.615,.206)],[(-.012,.628,.207),(.012,.628,.207)],
-           [(-.014,.862,.188),(.014,.862,.188)]], "58552e",.7)
-    rings([(.843,0,0),(.843,.057,.024),(.879,.057,.024),(.879,0,0)],DARK,
-          (0,0,.185),4,0,pi/4)
-    rings([(.848,0,0),(.848,.052,.024),(.875,.052,.024),(.875,0,0)],EDGE,
-          (0,0,.189),4,0,pi/4)
-    stud((0,.862,.208),(.015,.015,.008),IRON)
-    stud((0,.862,.215),(.008,.008,.005),DARK)
-    for side in [-1,1]:
-        stud((side*.029,.862,.207),(.0035,)*3,BRASS,6)
+          SHADE,(0,0,.027),18)
+    section("Gola")
+    for j in range(3):
+        rows = []
+        for dy,r in [(0,0),(.006,.006),(.016,.009),(.034,-.023)]:
+            row = []
+            for a in np.linspace(0,2*pi,33):
+                y = .891+j*.023+dy-.071*max(0,cos(a))**4+.006*sin(3*a+j)
+                row.append(((.165-.016*j+r)*sin(a),y,
+                            .03+(.174-.007*j+r)*cos(a)))
+            rows.append(row)
+        patch(rows[:2],COPPER if j==0 else SHADE,1)
+        patch(rows[1:],["303827","414b30","525c3c"][j],1)
+
+
+    section("Fecho e correntes")
+    clasp()
+
+
+def clasp():
+    # Domed escutcheon with an inset keyhole.
+    def outline(scale,depth):
+        return loop([(x*scale,.81+y*scale,depth) for x,y in
+                     [(0,.056),(.049,.033),(.043,-.016),(.029,-.037),(0,-.062)]])
+    for a,b,col in [(outline(1,.145),outline(1,.224),SHADE),
+                    (outline(1,.224),outline(.92,.234),GILT),
+                    (outline(.92,.234),outline(.76,.234),COPPER),
+                    (outline(.76,.234),outline(.73,.23),GILT),
+                    (outline(.73,.23),outline(0,.233),WINE)]:
+        patch([a,b],col,0,True)
+    stud((0,.818,.234),(.015,.015,.004),GILT,12)
+    stud((0,.818,.238),(.01,.01,.003),DARK,12)
+    for z,w,col in [(.235,.014,GILT),(.239,.009,DARK)]:
+        patch([[(-w,.788,z),(w,.788,z)],[(-w*.4,.817,z),(w*.4,.817,z)]],col,0)
+    for side in (-1,1):
+        # Linked, alternating oval loops drape over each shoulder.
+        for i,t in enumerate((0,.103,.217,.36,.52,.66,.76,.847,.925,1)):
+            p = np.array([side*(.042+.104*t),.812-.043*sin(pi*t)+.026*t,
+                          .208-.072*t*t])
+            u = np.array([side*.104,.026-.043*pi*cos(pi*t),-.144*t])
+            u /= np.linalg.norm(u)
+            v = np.cross([side*t,.1,1],u)
+            v /= np.linalg.norm(v)
+            n = np.cross(u,v)
+            if i%2:
+                v,n = .6*v+.8*n,.6*n-.8*v
+            patch([[p+u*(.013+.003*cos(b))*cos(a)+v*(.008+.003*cos(b))*sin(a)
+                    +n*.003*sin(b) for a in np.linspace(0,2*pi,11)]
+                   for b in np.linspace(0,2*pi,5)],GILT if i%2 else BRASS,1)
+        stud(p-[side*.009,0,.01],(.026,.018,.029),COPPER)
+        stud(p+[side*.009,0,.01],(.011,)*3,GILT)
 
 
 # Tileable grain shared by the cloth and weathered hardware.
