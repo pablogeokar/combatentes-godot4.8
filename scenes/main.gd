@@ -183,6 +183,14 @@ func _ready() -> void:
 	else:
 		GameManager.reset()
 	_layout()
+	if OS.has_feature("web"):
+		var loading := JavaScriptBridge.get_interface("combatentesLoading")
+		if loading:
+			# The board's SubViewport must render before its texture reaches the canvas.
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			loading.ready()
+
 func _layout() -> void:
 	var window_size := Vector2(get_window().size)
 	var area := get_viewport_rect()

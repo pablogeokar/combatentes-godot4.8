@@ -1,220 +1,100 @@
-<!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Combatentes</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #242424;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+	<title>Combatentes</title>
+	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":28539204,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
-
-	let initializing = true;
-	let statusMode = '';
-
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
+	<style>
+		body { margin: 0; overflow: hidden; touch-action: none; background: #101918; }
+		canvas { display: block; outline: none; }
+		#loading {
+			position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; display: grid; place-content: center; justify-items: center;
+			background: radial-gradient(ellipse at center, transparent, #080f10 85%),
+				linear-gradient(#eac3780a 1px, transparent 1px) center / 44px 44px,
+				linear-gradient(90deg, #eac3780a 1px, transparent 1px) center / 44px 44px, #203531;
+			color: #eac378; text-align: center; font: 16px system-ui, sans-serif;
+			transition: opacity .22s, visibility .22s;
 		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
+		#loading[hidden] { opacity: 0; visibility: hidden; pointer-events: none; }
+		#loading.board { transition: none; }
+		svg { width: clamp(54px, 16vmin, 124px); }
+		h1 { font: bold clamp(22px, 7vw, 56px) Georgia, serif; letter-spacing: .09em; margin: .4em 0 .8em; }
+		#track { width: min(68vw, 320px); background: #ffffff21; height: 4px; overflow: hidden; }
+		#bar { height: 100%; background: currentColor; transform-origin: left; }
+		.busy #bar { animation: scan 1.2s ease-in-out infinite alternate; }
+		@keyframes scan { from { transform: translateX(0) scaleX(.35); } to { transform: translateX(65%) scaleX(.35); } }
+		@media (prefers-reduced-motion: reduce) { .busy #bar { animation: none; } }
+		#message { color: #f4efde; margin: 16px 0 0; max-width: 86vw; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="0"></canvas>
+	<div id="loading" class="busy" role="status">
+		<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" aria-hidden="true">
+			<circle cx="60" cy="60" r="46"/>
+			<circle cx="60" cy="60" r="42" stroke-dasharray="1 4.498" stroke-width="4"/>
+			<path d="M30 30L60 49 90 30 71 60 90 90 60 71 30 90 49 60Z"/>
+			<path d="M60 2L70 50 118 60 70 70 60 118 50 70 2 60 50 50Z" fill="#172725"/>
+			<path d="M60 60V2L70 50ZM60 60H118L70 70ZM60 60V118L50 70ZM60 60H2L50 50Z" fill="currentColor"/>
+		</svg>
+		<h1>COMBATENTES</h1>
+		<div id="track"><div id="bar"></div></div>
+		<p id="message">Carregando o jogo…</p>
+		<noscript>Ative o JavaScript para jogar.</noscript>
+	</div>
+	<script src="index.js"></script>
+	<script>
+		const loading = document.getElementById('loading');
+		const message = document.getElementById('message');
+		const bar = document.getElementById('bar');
+		// Godot may fullscreen the canvas on the first click. Keep the loader above it.
+		function bringToFront() {
+			if (loading.hidden || !document.fullscreenElement || !loading.showPopover) return;
+			loading.popover = 'manual';
+			loading.showPopover();
 		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
+		document.addEventListener('fullscreenchange', bringToFront);
+		window.combatentesLoading = {
+			board() {
+				message.textContent = 'Preparando o tabuleiro 3D…';
+				loading.className = 'busy board';
+				loading.hidden = false;
+				bringToFront();
 			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+			ready() {
+				loading.classList.remove('board');
+				loading.hidden = true;
+				if (loading.popover) loading.hidePopover();
+			},
+			fail() {
+				document.getElementById('track').hidden = true;
+				message.textContent = 'Não foi possível carregar o jogo. Recarregue a página para tentar novamente.';
+			}
+		};
+
+		async function start() {
+			const missing = Engine.getMissingFeatures({ threads: false });
+			if (missing.length) throw new Error(missing.join(', '));
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":28600288,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			await engine.startGame({
+				onProgress(current, total) {
+					if (!total || loading.hidden || loading.classList.contains('board')) return;
+					const fraction = Math.min(current / total, 1);
+					loading.classList.toggle('busy', fraction === 1);
+					bar.style.transform = 'scaleX(' + fraction + ')';
+					message.textContent = fraction === 1 ? 'Iniciando o jogo…'
+						: 'Carregando o jogo… ' + Math.floor(fraction * 100) + '%';
+				}
+			});
+		}
+		start().catch(error => {
+			console.error(error);
+			window.combatentesLoading.fail();
+		});
+	</script>
+</body>
 </html>
 
