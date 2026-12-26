@@ -2,6 +2,7 @@ extends ColorRect
 
 signal duel_finished(result: Dictionary)
 
+const ARENA := preload("res://assets/models/arena.glb")
 const Fighter := preload("res://scenes/duel/fighter.gd")
 const Impact := preload("res://scenes/duel/impact.gd")
 const P := PieceData.PieceType
@@ -15,6 +16,7 @@ const END := 2.28
 @onready var board := $"../Board2D"
 var fighters: Array[Fighter] = []
 var tags: Array[Label] = []
+var arena: Node3D
 var effect: Impact
 var timeline: Tween
 var outcome: Dictionary
@@ -57,6 +59,10 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	var b: MeshInstance3D = board.views[GameManager.target]
 	var axis := a.position.direction_to(b.position)
 	center = (a.position + b.position) * 0.5 + Vector3.UP * 0.39
+	arena = ARENA.instantiate()
+	board.units.add_child(arena)
+	arena.position = (a.position + b.position) * 0.5
+	arena.basis = Basis(axis, Vector3.UP, axis.cross(Vector3.UP))
 	side = axis.cross(Vector3.UP)
 	if side.dot(start.basis.z) < 0:
 		side = -side
@@ -91,6 +97,10 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	timeline.tween_callback(_finish)
 
 func _frame(t: float) -> void:
+	# Lower the ornament before the victor crosses the center.
+	var lift := smoothstep(0.09,0.45,t) * (1.0 - smoothstep(1.24,ADVANCE,t))
+	arena.position.y = -0.11 * (1.0 - lift)
+	arena.visible = lift > 0.01
 	if t >= IMPACT and not struck:
 		struck = true
 		if outcome.bomb_disarmed:
@@ -172,8 +182,8 @@ func _position_tags(t: float) -> void:
 	right.position.x = split + 5
 
 func _camera(t: float) -> void:
-	var returning := t > 1.65
-	var weight := 1.0 - smoothstep(1.65,END,t) if returning else smoothstep(0,CLOSE_UP,t)
+	var returning := t > 1.83
+	var weight := 1.0 - smoothstep(1.83,END,t) if returning else smoothstep(0,CLOSE_UP,t)
 	vignette.set_shader_parameter("focus", weight)
 	var camera: Camera3D = board.camera
 	var rig = board.rig
@@ -205,6 +215,8 @@ func _cancel_if_stale() -> void:
 func _cleanup() -> void:
 	hide()
 	for fighter in fighters:
+		if fighter.smoke:
+			fighter.smoke.queue_free()
 		fighter.ring.queue_free()
 		fighter.view.material_override = null
 	for view in blockers:
@@ -214,6 +226,7 @@ func _cleanup() -> void:
 	for tag in tags:
 		tag.queue_free()
 	tags.clear()
+	arena.queue_free()
 	effect.queue_free()
 	board.rig.stop()
 	board.queue_redraw()
