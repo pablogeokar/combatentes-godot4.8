@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Build each casting once per board. All copies share one indexed mesh and material.
+const SENTINEL := preload("res://assets/models/sentinel.glb")
 const P := PieceData.PieceType
 const INK := Color("171923")
 const LEATHER := Color("513526")
@@ -38,15 +39,21 @@ func model(piece: PieceData) -> ArrayMesh:
 	var kind := 0 if piece.team == PieceData.Team.RED else int(piece.special_type)
 	if cache.has(kind):
 		return cache[kind]
-	var team := RED if kind == 0 else BLUE
+	# Never use a hidden unit's rank or special type to choose its silhouette.
+	if kind == 0:
+		var scene := SENTINEL.instantiate()
+		var statue := scene.get_node("Sentinela") as MeshInstance3D
+		cache[kind] = statue.mesh
+		scene.free()
+		return cache[kind]
 	_disc(0.035, 0.39, 0.07, INK)
 	_disc(0.076, 0.38, 0.026, BRONZE)
-	_disc(0.103, 0.36, 0.04, team)
+	_disc(0.103, 0.36, 0.04, BLUE)
 	_disc(0.126, 0.3, 0.018, INK.lightened(0.08))
 	match kind:
 		P.BOMB: _bomb()
 		P.FLAG: _flag()
-		_: _soldier(kind, team)
+		_: _soldier(kind, BLUE)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -56,7 +63,7 @@ func model(piece: PieceData) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, material)
-	mesh.resource_name = "Sentinela" if kind == 0 else PieceData.NAMES[kind]
+	mesh.resource_name = PieceData.NAMES[kind]
 	cache[kind] = mesh
 	vertices = PackedVector3Array()
 	normals = PackedVector3Array()
@@ -104,7 +111,7 @@ func _flag() -> void:
 		_part(box, center - Vector3.UP * 0.16, Vector3(0.076, 0.03, 0.041), GOLD, turn)
 
 func _soldier(kind: int, team: Color) -> void:
-	var hood := kind in [0, P.SPY]
+	var hood := kind == P.SPY
 	var officer := kind >= P.LIEUTENANT
 	var coat := team.darkened(0.45) if hood or officer else team
 	if kind >= P.GENERAL:
@@ -142,8 +149,7 @@ func _soldier(kind: int, team: Color) -> void:
 		_part(box, Vector3(0, 0.81, 0.181), Vector3(0.144, 0.023, 0.011), GOLD)
 		_part(ball, Vector3(0, 0.484, -0.111), Vector3(0.483, 0.614, 0.217), coat)
 		_disc(0.67, 0.192, 0.074, team)
-		if kind == P.SPY:
-			_rod(Vector3(0.144, 0.575, 0.2), Vector3(0.323, 0.81, 0.2), 0.033, STEEL)
+		_rod(Vector3(0.144, 0.575, 0.2), Vector3(0.323, 0.81, 0.2), 0.033, STEEL)
 		return
 	for side in [-1, 1]:
 		_part(ball, Vector3(side * 0.056, 0.767, 0.156), Vector3.ONE * 0.034, INK)
