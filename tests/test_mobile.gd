@@ -46,6 +46,22 @@ func run() -> void:
 	await tap_button(hud.camera)
 	check(not board.follow_moves, "câmera por toque")
 	await tap_button(hud.camera)
+	await tap_button(hud.reserve.choices[PieceData.PieceType.FLAG])
+	tap(board.get_global_transform() * board.cell_screen(Vector2i(9, 9)))
+	check(game.board.grid.has(Vector2i(9, 9)) and hud.action.disabled, "posicionamento por toque")
+	await tap_button(hud.shuffle)
+	check(game.board.grid[Vector2i(9, 9)].special_type == PieceData.PieceType.FLAG, "completar preserva bandeira")
+	game.formation.path = "user://mobile-formation-%s.json" % OS.get_process_id()
+	await tap_button(hud.reserve.save_button)
+	await tap_button(hud.reserve.edit)
+	check(game.reserve.size() == 40 and not hud.reserve.load_button.disabled, "salvar e limpar por toque")
+	await tap_button(hud.reserve.load_button)
+	check(game.reserve.is_empty() and game.board.grid[Vector2i(9, 9)].special_type == PieceData.PieceType.FLAG, "carregar por toque")
+	await tap_button(hud.reserve.save_button)
+	check(hud.reserve.load_button.text == "Cancelar", "pede confirmação para substituir")
+	await tap_button(hud.reserve.load_button)
+	check(hud.reserve.save_button.text == "Salvar formação", "cancelar substituição")
+	DirAccess.remove_absolute(game.formation.path)
 	var token: PieceData = game.board.grid[Vector2i(9, 9)]
 	tap(board.get_global_transform() * board.cell_screen(Vector2i(9, 9)))
 	check(game.selected == Vector2i(9, 9), "seleção por toque")
@@ -57,7 +73,7 @@ func run() -> void:
 		check(game.selected == Vector2i(9, 9) and game.board.grid[game.selected] == token, "rotação mantém seleção")
 		check(screen.encloses(board.get_global_rect()), "tabuleiro visível %s" % dims)
 		if hud.visible:
-			for button: Button in [hud.levels[0], hud.levels[2], hud.action, hud.shuffle, hud.camera]:
+			for button: Button in [hud.levels[0], hud.levels[2], hud.action, hud.shuffle, hud.camera, hud.reserve.edit, hud.reserve.save_button, hud.reserve.load_button, hud.reserve.choices[1], hud.reserve.choices[12]]:
 				check(screen.encloses(button.get_global_rect()), "botão visível %s" % dims)
 				check(not board.get_global_rect().intersects(button.get_global_rect()), "botão fora da grade")
 		for win in [true, false]:

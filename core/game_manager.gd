@@ -14,6 +14,10 @@ var ai := OpponentAI.new()
 var phase := Phase.SETUP
 var turn := BLUE
 var selected := NONE
+const HOME := Rect2i(0, 6, 10, 4)
+var reserve: Array[PieceData] = []
+var placing := 0
+var formation := preload("res://core/formation_store.gd").new()
 var winner := BoardLogic.ONGOING
 var history: Array[String] = []
 var pending := {}
@@ -38,6 +42,11 @@ var _active := {}
 var _motion_done := false
 func _ready() -> void:
 	Network.message_received.connect(_on_message)
+	Network.connection_changed.connect(func(connected: bool) -> void:
+		if not connected and online and phase == Phase.SETUP and ready_self and not _last_state.view.ready.self:
+			ready_self = false
+			changed.emit()
+	)
 func reset() -> void:
 	online = false
 	board = BoardLogic.new()
@@ -49,30 +58,171 @@ func reset() -> void:
 	winner = BoardLogic.ONGOING
 	history.clear()
 	pending = {}
-	shuffle_blue()
+	selected = NONE
+	placing = 0
+	ready_self = false
+	reserve = BoardLogic.make_army(BLUE)
+	changed.emit()
+
+func can_edit() -> bool:
+	return phase == Phase.SETUP and not ready_self
+
+func can_save_formation() -> bool:
+	return can_edit() and reserve.is_empty() and board.can_move(BLUE)
+
+func _home_cell(index: int) -> Vector2i:
+	return HOME.position + Vector2i(index % HOME.size.x, floori(index / float(HOME.size.x)))
+
+func save_formation() -> bool:
+	if not can_save_formation():
+		return false
+	var layout: Array[int] = []
+	for i in HOME.get_area():
+		var piece: PieceData = board.grid.get(_home_cell(i))
+		if not piece or piece.team != BLUE:
+			return false
+		layout.append(piece.special_type)
+	if not formation.save(layout):
+		notice.emit("Não foi possível salvar a formação.")
+		return false
+	changed.emit()
+	notice.emit("Formação salva neste dispositivo.")
+	return true
+
+func load_formation() -> bool:
+	if not can_edit():
+		return false
+	var layout := formation.read()
+	if layout.is_empty():
+		notice.emit("Não foi possível ler a formação salva.")
+		return false
+	# Reuse this match's pieces, including the IDs assigned by the server.
+	var pool := reserve.duplicate()
+	for piece in board.grid.values():
+		if piece.team == BLUE:
+			pool.append(piece)
+	var restored := BoardLogic.new()
+	for i in layout.size():
+		var kind := layout[i]
+		for j in pool.size():
+			if pool[j].special_type == kind:
+				restored.grid[_home_cell(i)] = pool.pop_at(j)
+				break
+	if restored.grid.size() != HOME.get_area() or not pool.is_empty() or not restored.can_move(BLUE):
+		notice.emit("A formação salva não é válida para esta partida.")
+		return false
+	board.grid.merge(restored.grid, true)
+	reserve.clear()
+	selected = NONE
+	placing = 0
+	changed.emit()
+	notice.emit("Formação recuperada da cópia de segurança." if formation.recovered else "Formação carregada.")
+	return true
+
+func remaining(kind: int) -> int:
+	var count := 0
+	for piece in reserve:
+		if piece.special_type == kind:
+			count += 1
+	return count
+
+func choose(kind: int) -> void:
+	if can_edit() and remaining(kind) > 0:
+		selected = NONE
+		placing = 0 if placing == kind else kind
+		changed.emit()
+
+func remove_selected() -> void:
+	if can_edit() and selected != NONE:
+		reserve.append(board.grid[selected])
+		board.grid.erase(selected)
+		selected = NONE
+		changed.emit()
+
+func _collect() -> void:
+	for cell in board.grid.keys():
+		if board.grid[cell].team == BLUE:
+			reserve.append(board.grid[cell])
+			board.grid.erase(cell)
+	selected = NONE
+	placing = 0
+
+func clear_setup() -> void:
+	if can_edit():
+		_collect()
+		changed.emit()
 
 func shuffle_blue() -> void:
-	if online:
-		if phase == Phase.SETUP and not ready_self:
-			Network.send({"type": "setup_shuffle"})
+	if not can_edit():
 		return
-	if phase == Phase.SETUP:
-		selected = NONE
-		board.deploy(BLUE)
-		changed.emit()
+	# Complete a partial formation. A second shuffle rearranges the whole army.
+	if reserve.is_empty():
+		_collect()
+	selected = NONE
+	placing = 0
+	reserve.shuffle()
+	var spaces: Array[Vector2i] = []
+	for y in range(6, 10):
+		for x in 10:
+			var cell := Vector2i(x, y)
+			if not board.grid.has(cell):
+				spaces.append(cell)
+	# If the random fill blocks every exit, swap only newly placed pieces.
+	var exit := NONE
+	var mobile := NONE
+	for cell in spaces:
+		board.grid[cell] = reserve.pop_back()
+		if cell.y == HOME.position.y and not board.is_lake(cell + Vector2i.UP):
+			exit = cell
+		if board.grid[cell].is_movable:
+			mobile = cell
+	if exit != NONE and mobile != NONE and not board.can_move(BLUE):
+		var blocked := board.grid[exit]
+		board.grid[exit] = board.grid[mobile]
+		board.grid[mobile] = blocked
+	changed.emit()
 
 func start() -> void:
-	if online:
-		if phase == Phase.SETUP and not ready_self and board.can_move(BLUE):
-			ready_self = true
-			selected = NONE
-			Network.send({"type": "setup_ready"})
-			changed.emit()
+	if not can_edit() or not reserve.is_empty() or not board.can_move(BLUE):
 		return
-	if phase == Phase.SETUP and board.can_move(BLUE):
-		selected = NONE
+	if online:
+		if not Network.connected:
+			notice.emit("Sem conexão com o servidor.")
+			return
+		for swap in _formation_swaps():
+			if not Network.send(swap):
+				notice.emit("Não foi possível enviar a formação.")
+				return
+		ready_self = Network.send({"type": "setup_ready"})
+	else:
 		phase = Phase.PLAY
-		changed.emit()
+	selected = NONE
+	placing = 0
+	changed.emit()
+
+func _setup_click(pos: Vector2i) -> void:
+	if not HOME.has_point(pos):
+		selected = NONE
+	elif board.grid.has(pos):
+		placing = 0
+		if selected != NONE and selected != pos:
+			_begin_motion(selected, pos)
+			return
+		selected = NONE if selected == pos else pos
+	elif selected != NONE:
+		board.grid[pos] = board.grid[selected]
+		board.grid.erase(selected)
+		selected = NONE
+	elif placing:
+		for i in reserve.size():
+			if reserve[i].special_type == placing:
+				board.grid[pos] = reserve.pop_at(i)
+				break
+		if remaining(placing) == 0:
+			placing = 0
+	else:
+		notice.emit("Escolha uma peça na reserva.")
+	changed.emit()
 
 func is_local_turn_ready() -> bool:
 	if phase != Phase.PLAY or turn != BLUE:
@@ -83,7 +233,9 @@ func is_local_turn_ready() -> bool:
 func click(pos: Vector2i, right: bool) -> void:
 	if turn != BLUE or phase not in [Phase.SETUP, Phase.PLAY]:
 		return
-	if online and phase == Phase.SETUP and ready_self and not right:
+	if phase == Phase.SETUP and not right:
+		if can_edit():
+			_setup_click(pos)
 		return
 	var piece: PieceData = board.grid.get(pos)
 	if right:
@@ -92,11 +244,7 @@ func click(pos: Vector2i, right: bool) -> void:
 		else:
 			selected = NONE
 	elif piece and piece.team == BLUE:
-		if phase == Phase.SETUP and selected != NONE and selected != pos:
-			_begin_motion(selected, pos)
-			return
-		else:
-			selected = NONE if selected == pos else pos
+		selected = NONE if selected == pos else pos
 	elif phase == Phase.PLAY and pos in board.get_valid_moves(selected):
 		request_move(selected, pos)
 		return
@@ -133,8 +281,6 @@ func movement_finished() -> void:
 		board.grid[from] = other
 		selected = NONE
 		phase = Phase.SETUP
-		if online:
-			Network.send({"type": "setup_swap", "a": _wire(from), "b": _wire(to)})
 		changed.emit()
 		_flush_state()
 	elif online:
@@ -204,6 +350,28 @@ func _ai(match_board: BoardLogic) -> void:
 		request_move(move[0], move[1])
 
 # ---------------- Online ----------------
+# The server keeps a complete, hidden army. Commit the local formation with
+# its existing swap protocol, using the server's piece IDs and coordinates.
+func _formation_swaps() -> Array[Dictionary]:
+	var swaps: Array[Dictionary] = []
+	var cells: Array = _last_state.view.board.duplicate()
+	for pos in board.grid:
+		var piece := board.grid[pos]
+		if piece.team != BLUE:
+			continue
+		var dest := to_local(pos)
+		var index := dest.y * 10 + dest.x
+		if int(cells[index].id) == piece.id:
+			continue
+		for i in cells.size():
+			if cells[i] != null and int(cells[i].id) == piece.id:
+				swaps.append({"type": "setup_swap", "a": _wire(pos), "b": {"x": i % 10, "y": floori(i / 10.0)}})
+				var old = cells[index]
+				cells[index] = cells[i]
+				cells[i] = old
+				break
+	return swaps
+
 func _wire(pos: Vector2i) -> Dictionary:
 	var p := to_local(pos)
 	return {"x": p.x, "y": p.y}
@@ -234,12 +402,17 @@ func _on_message(msg: Dictionary) -> void:
 				notice.emit("Adversário reconectou." if msg.connected else "Adversário desconectou. Aguardando %d s..." % int(msg.get("timeoutSeconds", 60)))
 		"error":
 			if online:
+				if phase == Phase.SETUP and not _last_state.view.ready.self:
+					ready_self = false
+					changed.emit()
 				notice.emit(str(msg.get("message", "Erro.")))
 				if phase != Phase.DUEL and phase != Phase.GAME_OVER and _active.is_empty() and not _last_state.is_empty():
 					_apply_state(_last_state)
 func _on_state(msg: Dictionary) -> void:
 	if not online:
 		online = true
+		_last_state = {}
+		ready_self = false
 		_pieces.clear()
 		_queue.clear()
 		_active = {}
@@ -253,7 +426,10 @@ func _on_state(msg: Dictionary) -> void:
 # Chamado pela cena do jogo ao abrir, para desenhar o estado já recebido.
 func enter_online_board() -> void:
 	history.clear()
-	_apply_state(_last_state)
+	if phase == Phase.SETUP:
+		changed.emit()
+	else:
+		_apply_state(_last_state)
 func _flush_state() -> void:
 	if not _queued_state.is_empty() and _queue.is_empty() and phase in [Phase.SETUP, Phase.PLAY]:
 		var state := _queued_state
@@ -269,8 +445,18 @@ func _piece_for(cell: Dictionary) -> PieceData:
 		piece.special_type = int(cell.type)
 	return piece
 func _apply_state(msg: Dictionary) -> void:
-	_last_state = msg
 	var view: Dictionary = msg.view
+	# Opponent readiness and intermediate swap acknowledgements must not
+	# overwrite the local draft with the server's provisional arrangement.
+	if view.phase == "setup" and not view.ready.self and not _last_state.is_empty() and _last_state.matchId == msg.matchId:
+		_last_state = msg
+		if ready_opponent != view.ready.opponent:
+			ready_opponent = view.ready.opponent
+			changed.emit()
+		return
+	_last_state = msg
+	reserve.clear()
+	placing = 0
 	my_team = view.team
 	opponent_name = str(msg.opponent.username)
 	board = BoardLogic.new()
@@ -288,6 +474,8 @@ func _apply_state(msg: Dictionary) -> void:
 		"setup":
 			phase = Phase.SETUP
 			turn = BLUE
+			if not ready_self:
+				_collect()
 		"playing":
 			phase = Phase.PLAY
 			turn = _local_team(view.turn)

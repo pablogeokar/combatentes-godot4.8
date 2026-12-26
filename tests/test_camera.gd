@@ -23,6 +23,7 @@ func run() -> void:
 	await process_frame
 	var game := root.get_node("GameManager")
 	var board := main.get_node("Board2D") as Control
+	game.shuffle_blue()
 	var rig = board.rig
 	rig.settings_path = "user://test-camera-%s.cfg" % OS.get_process_id()
 	rig.reset()

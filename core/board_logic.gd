@@ -19,11 +19,15 @@ func is_lake(pos: Vector2i) -> bool:
 func is_in_bounds(pos: Vector2i) -> bool:
 	return Rect2i(0, 0, 10, 10).has_point(pos)
 
-func deploy(team: PieceData.Team) -> void:
+static func make_army(team: PieceData.Team) -> Array[PieceData]:
 	var army: Array[PieceData] = []
 	for kind in range(1, 13):
 		for i in PieceData.COUNTS[kind]:
 			army.append(PieceData.new(kind, team, team * 40 + army.size()))
+	return army
+
+func deploy(team: PieceData.Team) -> void:
+	var army := make_army(team)
 	var first := 6 if team == BLUE else 0
 	# Keep at least one open approach for each side.
 	while true:

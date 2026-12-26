@@ -26,6 +26,7 @@ func run() -> void:
 		pairs.append([rank,rank])
 	for pair in pairs:
 		game.reset()
+		game.shuffle_blue()
 		game.board.grid[FROM] = PieceData.new(pair[0])
 		game.board.grid[TO] = PieceData.new(pair[1],game.RED)
 		game.start()
@@ -52,6 +53,7 @@ func run() -> void:
 		check(game.board.grid.get(TO) == result.winner,"sobrevivente ou empate")
 		await process_frame
 	game.reset()
+	game.shuffle_blue()
 	game.board.grid[FROM] = PieceData.new(P.SERGEANT)
 	game.board.grid[TO] = PieceData.new(P.SCOUT,game.RED)
 	game.start()

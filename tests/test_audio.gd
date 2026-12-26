@@ -30,6 +30,7 @@ func run() -> void:
 		var attacker := PieceData.new(P.MINER if cue == "Disarm" else P.CAPTAIN)
 		var defender := PieceData.new(P.SPY if cue == "Shot" else P.BOMB, PieceData.Team.RED)
 		game.reset()
+		game.shuffle_blue()
 		game.board.grid[Vector2i(4,6)] = attacker
 		game.board.grid[Vector2i(4,5)] = defender
 		game.start()

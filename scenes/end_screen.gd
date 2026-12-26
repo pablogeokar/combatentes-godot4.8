@@ -20,7 +20,7 @@ func fit_screen(area: Rect2, compact: bool, stacked: bool) -> void:
 		_arrange()
 
 func _ready() -> void:
-	$Replay.pressed.connect(_replay)
+	$Replay.pressed.connect(GameManager.reset)
 	$Menu.pressed.connect(_menu)
 
 func _menu() -> void:
@@ -28,9 +28,6 @@ func _menu() -> void:
 		GameManager.exit_to_menu()
 	else:
 		GameManager.reset()
-func _replay() -> void:
-	GameManager.reset()
-	GameManager.start()
 
 func present(victory: bool, captured: bool, ply: int, difficulty: String, summary := "") -> void:
 	won = victory

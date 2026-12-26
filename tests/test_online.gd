@@ -20,6 +20,12 @@ func _initialize() -> void:
 func run() -> void:
 	var net := root.get_node("Network")
 	var game := root.get_node("GameManager")
+	game.formation.path = "user://online-formation-%s.json" % OS.get_process_id()
+	game.reset()
+	game.choose(PieceData.PieceType.FLAG)
+	game.click(Vector2i(9, 9), false)
+	game.shuffle_blue()
+	check(game.save_formation(), "salva contra a IA")
 	net.server_url = "http://127.0.0.1:3100"
 	var name := "godot_" + str(randi() % 1000000)
 	var auth: Dictionary = await net.authenticate("/auth/register", name, "senha-segura-1")
@@ -33,23 +39,31 @@ func run() -> void:
 	net.send({"type": "queue_join"})
 	check(await until(func() -> bool: return game.online), "pareamento")
 	check(game.my_team == "red", "bot entrou primeiro e é azul no servidor")
-	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "setup com 80 fichas")
+	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 40, "início sem peças locais")
 	var mine := 0
 	for cell in game.board.grid:
 		var piece: PieceData = game.board.grid[cell]
 		if piece.team == PieceData.Team.BLUE:
 			mine += 1
 			check(cell.y >= 6, "minhas fichas ficam embaixo")
-	check(mine == 40, "40 fichas minhas")
+	check(mine == 0 and game.reserve.size() == 40, "40 fichas na reserva")
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
 	await process_frame
+	game.choose(PieceData.PieceType.FLAG)
+	game.click(Vector2i(9, 9), false)
 	game.shuffle_blue()
-	await game.changed
 	check(game.phase == game.Phase.SETUP and not game.ready_self, "sorteio de novo")
+	check(game.load_formation(), "carrega formação local como vermelho")
+	DirAccess.remove_absolute(game.formation.path)
+	var layout: Dictionary = game.board.grid.duplicate()
 	game.start()
 	check(game.ready_self, "confirmou")
 	check(await until(func() -> bool: return game.phase == game.Phase.PLAY), "partida começou")
+	check(game.board.grid[Vector2i(9, 9)].special_type == PieceData.PieceType.FLAG, "servidor aceitou a formação")
+	for cell in layout:
+		if layout[cell].team == game.BLUE:
+			check(game.board.grid[cell].id == layout[cell].id, "confirmação online %s" % cell)
 	# O bot (azul no servidor) joga primeiro; a animação adversária termina em ply 1.
 	check(await until(func() -> bool: return game.ply == 1 and game.phase == game.Phase.PLAY and game.turn == game.BLUE, 10.0), "lance do adversário aplicado")
 	# Meu lance: primeira ficha minha com jogada.
@@ -70,5 +84,7 @@ func run() -> void:
 	check(game.winner == game.RED and game.end_reason == "resign", "bot venceu")
 	await process_frame
 	check(main.get_node("EndScreen").visible, "tela de derrota online")
+	main.queue_free()
+	await create_timer(0.25).timeout
 	print(checks, " verificações online, ", failures, " falhas")
 	quit(1 if failures else 0)

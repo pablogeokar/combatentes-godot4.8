@@ -271,14 +271,10 @@ func refresh() -> void:
 	if selection != game.selected:
 		selection = game.selected
 		_hover(game.NONE)
-		if follow_moves and selection != game.NONE and game.turn == game.BLUE and game.phase in [game.Phase.SETUP, game.Phase.PLAY]:
+		if follow_moves and selection != game.NONE and game.turn == game.BLUE and game.phase == game.Phase.PLAY:
 			var destinations: Array[Vector3] = []
 			for cell in moves:
 				destinations.append(Board.cell_center(cell))
-			if game.phase == game.Phase.SETUP:
-				for cell in game.board.grid:
-					if game.board.grid[cell].team == game.BLUE:
-						destinations.append(Board.cell_center(cell))
 			rig.inspect(Board.cell_center(selection), destinations)
 		elif game.turn == game.BLUE or game.phase != game.Phase.PLAY:
 			rig.release_focus()
@@ -324,6 +320,12 @@ func _draw() -> void:
 	var game := GameManager
 	if game.phase == game.Phase.DUEL:
 		return
+	if game.can_edit() and (game.placing or game.selected != game.NONE):
+		for y in range(6, 10):
+			for x in 10:
+				var cell := Vector2i(x, y)
+				if not views.has(cell):
+					_outline(cell, Color("8ed9ffbf"), 2)
 	if game.phase == game.Phase.MOVING:
 		_outline(game.target, GOLD, 3)
 	for cell in moves:
