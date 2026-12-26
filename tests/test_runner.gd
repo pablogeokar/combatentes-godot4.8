@@ -181,6 +181,23 @@ func concealment(main: Node, game: Node) -> void:
 	check(red.suspicion == 1, "pode marcar sobrevivente")
 	game.reset()
 
+func check_board_projection(board: Control) -> void:
+	var stage: SubViewport = board.get_node("Map/Stage")
+	var camera := stage.get_camera_3d()
+	var model := stage.get_node("Scene/Board")
+	var rules := BoardLogic.new()
+	for x in 10:
+		for z in 10:
+			var cell := Vector2i(x, z)
+			var center: Vector3 = model.cell_center(cell)
+			var screen := camera.unproject_position(center) * board.size / Vector2(stage.size)
+			check(screen.distance_to(board.rect(cell).get_center()) < 0.1, "projeção 3D %s" % cell)
+			var flooded := false
+			for lake in [model.get_node("LeftLake"), model.get_node("RightLake")]:
+				var bounds: AABB = lake.get_aabb()
+				flooded = flooded or bounds.grow(0.1).has_point(center - lake.position)
+			check(flooded == rules.is_lake(cell), "água 3D %s" % cell)
+
 func run() -> void:
 	if DisplayServer.get_name() == "headless":
 		root.size = Vector2i(1280, 800)
@@ -189,6 +206,7 @@ func run() -> void:
 	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
+	check_board_projection(main.get_node("Board2D"))
 	await process_frame
 	var game = root.get_node("GameManager")
 	press_at(Vector2(1180, 465))

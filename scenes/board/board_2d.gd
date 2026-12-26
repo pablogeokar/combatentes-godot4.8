@@ -14,6 +14,13 @@ var hover := Vector2i(-1, -1)
 var moves: Array[Vector2i] = []
 
 func _ready() -> void:
+	# Match one world unit to one square on the existing input and piece canvas.
+	var stage: SubViewport = $Map/Stage
+	var camera: Camera3D = $Map/Stage/Scene/Camera
+	camera.position = Vector3.UP * 14.0
+	camera.rotation = Vector3(-PI / 2, 0, 0)
+	camera.size = $Map.size.x / STEP
+	$Map.texture = stage.get_texture()
 	GameManager.changed.connect(refresh)
 	GameManager.movement_started.connect(_animate)
 	mouse_exited.connect(_hover.bind(GameManager.NONE))

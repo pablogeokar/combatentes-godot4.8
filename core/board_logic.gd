@@ -6,11 +6,15 @@ const BLUE := PieceData.Team.BLUE
 const RED := PieceData.Team.RED
 const ONGOING := -1
 const DRAW := 2
+const LAKES := [Rect2i(2, 4, 2, 2), Rect2i(6, 4, 2, 2)]
 var grid: Dictionary[Vector2i, PieceData] = {}
 var scout_long_attack := true
 
 func is_lake(pos: Vector2i) -> bool:
-	return pos.y in [4, 5] and pos.x in [2, 3, 6, 7]
+	for lake: Rect2i in LAKES:
+		if lake.has_point(pos):
+			return true
+	return false
 
 func is_in_bounds(pos: Vector2i) -> bool:
 	return Rect2i(0, 0, 10, 10).has_point(pos)
