@@ -22,9 +22,14 @@ Mudou `src/db/schema.ts`? Rode `npm run db:generate` e commite a pasta `drizzle/
 | `POST /auth/register` `{username, password}` | não | Cria conta (usuário 3-20 chars `a-z0-9_`, senha 8+). Retorna `{token, user}` |
 | `POST /auth/login` | não | Retorna `{token, user}` |
 | `GET /me` | Bearer | Usuário do token |
+| `GET /formations` | Bearer | Lista as formações da conta autenticada em `formations`, com `name` e `cells` |
+| `POST /formations` | Bearer | Salva `{name, cells, replace?}`. Um nome já usado retorna 409 até que o jogador confirme com `replace: true` |
+| `POST /formations/edit` | Bearer | Envie `{action: "rename", name, newName, cells}` para renomear ou `{action: "delete", name, cells}` para excluir. Retorna 409 para nome ocupado e 412 se a formação mudou desde a leitura. |
 | `GET /matches` | Bearer | Últimas partidas do jogador |
 | `GET /matches/:id` | Bearer | Partida e jogadas (posicionamentos só após o fim) |
 | `GET /health` | não | Healthcheck |
+
+Cada formação tem um nome de até 40 caracteres e uma lista de 40 tipos de peça. A ordem segue a perspectiva do jogador, da esquerda para a direita e da frente para o fundo, inclusive quando ele joga como vermelho. A migração `0001_formations` é aplicada na inicialização do servidor.
 
 ## WebSocket: `ws://host:3000/ws?token=<jwt>`
 

@@ -155,6 +155,7 @@ func check_duel_layers(main: Node, game: Node) -> void:
 		"duelo acima da ficha atacante")
 
 func concealment(main: Node, game: Node) -> void:
+	game.shuffle_blue()
 	var b: BoardLogic = game.board
 	b.grid.clear()
 	var red := PieceData.new(P.GENERAL, RED)
@@ -228,6 +229,9 @@ func run() -> void:
 	strategy()
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
+	var manager := root.get_node("GameManager")
+	check(manager.board.grid.size() == 40 and main.action.disabled, "começa sem peças azuis")
+	manager.shuffle_blue()
 	check_board_projection(main.get_node("Board2D"))
 	await process_frame
 	var game = root.get_node("GameManager")
@@ -238,6 +242,7 @@ func run() -> void:
 	press_at(Vector2(870, 465))
 	check(game.ai.level == OpponentAI.Level.EASY, "seletor fácil")
 	var b: BoardLogic = game.board
+	game.shuffle_blue()
 	var a := Vector2i(0, 6)
 	var c := Vector2i(1, 6)
 	var unit := b.grid[a]
@@ -299,9 +304,10 @@ func run() -> void:
 	check(ending.visible and ending.get_node("Art").texture == preload("res://assets/tela_vitoria.jpeg"), "arte de vitória")
 	check(music.playing and music.stream == preload("res://assets/sounds/comemoracao.mp3"), "música de vitória")
 	press_at(Vector2(1110, 760))
-	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "menu após vitória")
+	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 40 and game.reserve.size() == 40, "reserva após vitória")
 	check(main.get_node("HUD").visible and not main.match_bar.visible, "painel restaurado")
 	check(not ending.visible and music.playing and music.stream == main.board_music, "música do tabuleiro")
+	game.shuffle_blue()
 	game.start()
 	game.board.grid.clear()
 	game.board.grid[Vector2i.ZERO] = PieceData.new(P.FLAG, RED)
@@ -317,7 +323,7 @@ func run() -> void:
 	check(music.playing and music.stream == preload("res://assets/sounds/derrota_fim.wav"), "música de derrota")
 	check(not ending.get_node("Blocked").visible, "derrota por captura")
 	press_at(Vector2(490, 630))
-	check(game.phase == game.Phase.PLAY and game.ply == 0 and game.ai.level == OpponentAI.Level.EASY, "revanche na mesma dificuldade")
+	check(game.phase == game.Phase.SETUP and game.reserve.size() == 40 and game.ply == 0 and game.ai.level == OpponentAI.Level.EASY, "revanche na mesma dificuldade")
 	check(music.playing and music.stream == main.board_music, "trilha ao rejogar")
 	game.phase = game.Phase.GAME_OVER
 	game.winner = RED

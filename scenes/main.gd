@@ -21,6 +21,8 @@ var in_match := false
 var last_bell_ply := -1
 var match_bar := preload("res://scenes/match_bar.gd").new()
 var mobile_hud := preload("res://scenes/mobile_hud.gd").new()
+var formations := preload("res://scenes/formation_dialog.gd").new()
+var reserve := preload("res://scenes/reserve.gd").new()
 var screen_button: Button
 var status: Label
 var blue: Label
@@ -96,7 +98,7 @@ func _input(event: InputEvent) -> void:
 func _ready() -> void:
 	bold.font_names = PackedStringArray(["Avenir Next", "Arial"])
 	bold.font_weight = 800
-	label("★   C O M A N D O    T Á T I C O", 0, 5, 444, 15, GOLD, true)
+	label("C O M A N D O    T Á T I C O", 0, 5, 444, 15, GOLD, true)
 	var follow := CheckButton.new()
 	follow.name = "FollowMoves"
 	follow.text = "Câmera"
@@ -130,6 +132,7 @@ func _ready() -> void:
 	red = label("", 218, 157, 226, 18, Color("#ff9d92"), true)
 	red.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var panel := Panel.new()
+	panel.name = "PiecePanel"
 	$HUD.add_child(panel)
 	panel.position.y = 211
 	panel.size = Vector2(444, 160)
@@ -160,18 +163,24 @@ func _ready() -> void:
 		option.pressed.connect(_set_level.bind(i))
 		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
-	label("Arraste para girar. Zoom com roda ou pinça. R restaura.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
+	label("Arraste para girar. Zoom com roda ou pinça. R restaura.", 0, 609, 444, 15, MUTED)
 	legend = label("●   Movimento      ■   Ataque em vermelho\nPatentes iguais eliminam ambas as peças.", 0, 628, 444, 16, MUTED)
 	shuffle = button("Auto-Posicionar", 636, false)
 	shuffle.pressed.connect(GameManager.shuffle_blue)
 	action = button("Iniciar partida", 702, true)
 	action.pressed.connect(_action)
+	$HUD.add_child(reserve)
+	reserve.position = Vector2(0, 198)
+	reserve.arrange(444, 172, 296, 58)
 	match_bar.name = "MatchBar"
 	add_child(match_bar)
 	move_child(match_bar, $DuelOverlay.get_index())
 	add_child(mobile_hud)
 	move_child(mobile_hud, $DuelOverlay.get_index())
 	get_viewport().size_changed.connect(_layout)
+	add_child(formations)
+	reserve.formation_requested.connect(formations.open)
+	mobile_hud.reserve.formation_requested.connect(formations.open)
 	_build_toast()
 	GameManager.changed.connect(refresh)
 	GameManager.notice.connect(_toast.bind(4.0))
@@ -215,11 +224,11 @@ func _layout() -> void:
 	else:
 		board.fit_view(Vector2(760, 760))
 	if not in_match and compact:
-		var factor := minf(area.size.x / 784.0, area.size.y / 1270.0) if stacked else minf(area.size.x / 1572.0, area.size.y / 792.0)
-		var height := minf(area.size.y / factor - 24.0, 1500.0) if stacked else 760.0
+		var factor := minf(area.size.x / 784.0, area.size.y / 1440.0) if stacked else minf(area.size.x / 1572.0, area.size.y / 832.0)
+		var height := minf(area.size.y / factor - 24.0, 1500.0) if stacked else 800.0
 		var origin := area.get_center() - Vector2(380 if stacked else 770, height / 2) * factor
 		board.scale = Vector2.ONE * factor
-		board.position = origin + Vector2(0, 136 if stacked else 0) * factor
+		board.position = origin + Vector2(0, 136 if stacked else 20) * factor
 		mobile_hud.position = origin + Vector2(0 if stacked else 780, 0) * factor
 		mobile_hud.scale = board.scale
 		mobile_hud.arrange(stacked, height)
@@ -314,6 +323,8 @@ func leave() -> void:
 		refresh()
 func refresh() -> void:
 	var game := GameManager
+	if formations.visible and not game.can_edit():
+		formations.close()
 	var setup := game.phase == game.Phase.SETUP
 	var over := game.phase == game.Phase.GAME_OVER
 	if setup or over:
@@ -348,20 +359,28 @@ func refresh() -> void:
 	var counts := [0, 0]
 	for unit in game.board.grid.values():
 		counts[unit.team] += 1
-	blue.text = "■  AZUL    %02d" % counts[0]
-	red.text = "%02d    VERMELHO  ■" % counts[1]
+	blue.text = "AZUL    %02d" % counts[0]
+	red.text = "%02d    VERMELHO" % counts[1]
 	legend.visible = not setup and not over
 	var online := game.online
 	menu_button.visible = not online
 	menu_button.text = "Sair?" if leaving and not over and not setup else "Menu"
 	shuffle.visible = setup
-	shuffle.disabled = online and game.ready_self
+	shuffle.disabled = not game.can_edit()
+	shuffle.text = "Completar" if game.reserve.size() > 0 and game.reserve.size() < 40 else "Auto-posicionar"
 	action.visible = true
-	action.disabled = setup and (not game.board.can_move(game.BLUE) or (online and game.ready_self))
+	action.disabled = setup and (not game.reserve.is_empty() or not game.board.can_move(game.BLUE) or game.ready_self)
 	if over:
 		action.text = "Voltar ao menu" if online else "Nova partida"
 	elif setup:
-		action.text = "Libere uma saída" if not game.board.can_move(game.BLUE) else "Aguardando adversário..." if online and game.ready_self else "Iniciar partida"
+		if game.ready_self:
+			action.text = "Aguardando adversário..."
+		elif not game.reserve.is_empty():
+			action.text = "Posicionadas %d/40" % counts[0]
+		elif not game.board.can_move(game.BLUE):
+			action.text = "Libere uma saída"
+		else:
+			action.text = "Iniciar partida"
 	elif leaving:
 		action.text = "Clique para confirmar"
 	else:
@@ -379,25 +398,13 @@ func refresh() -> void:
 	for i in levels.size():
 		levels[i].visible = setup and not online
 		levels[i].set_pressed_no_signal(i == game.ai.level)
-	log_text.position.y = 491 if setup and not online else 434
+	log_text.position.y = 434
 	log_text.text = "\n".join(game.history) if game.history else "Capture a bandeira vermelha ou deixe o rival sem movimentos. Os lagos bloqueiam a passagem."
-	if setup and online:
-		log_text.text = "Você enfrentará %s. Organize suas tropas e confirme o posicionamento. A partida começa quando os dois estiverem prontos." % game.opponent_name
-	elif setup:
-		log_text.text = [
-			"Lembra 2 peças reveladas e arrisca mais nos ataques.",
-			"Lembra 6 peças reveladas e intercepta ameaças à bandeira.",
-			"Lembra todas as peças reveladas e antecipa contra-ataques."
-		][game.ai.level]
 	var piece: PieceData = game.board.grid.get(game.selected)
 	portrait.texture = preload("res://assets/carta.png")
-	info.text = "Organize suas tropas" if setup else "Ordens de marcha"
-	detail.text = "Clique em duas peças azuis para trocar suas posições." if setup else "Selecione uma peça azul e clique em um destino marcado."
-	if setup and online and game.ready_self:
-		detail.text = "Posição confirmada. Aguardando o adversário."
-	elif setup and online and game.ready_opponent:
-		detail.text = "O adversário já está pronto. Clique em duas peças azuis para trocar posições."
-	elif online and not setup and game.turn == game.RED:
+	info.text = "Ordens de marcha"
+	detail.text = "Selecione uma peça azul e clique em um destino marcado."
+	if online and not setup and game.turn == game.RED:
 		detail.text = "Aguardando a jogada de %s." % game.opponent_name
 	if over:
 		status.text = ["Vitória azul", "Vitória vermelha", "Empate"][game.winner]
@@ -412,6 +419,11 @@ func refresh() -> void:
 	elif not setup and game.turn == game.RED:
 		detail.text = "O adversário está escolhendo sua jogada."
 
+	for item in [$HUD/PiecePanel, info, detail, portrait, log_text]:
+		item.visible = not setup
+	reserve.visible = setup
+	if setup:
+		reserve.refresh()
 	if in_match:
 		match_bar.refresh(counts)
 	elif compact:
@@ -433,5 +445,4 @@ func _online_summary(won: bool) -> String:
 func _draw() -> void:
 	if compact or in_match:
 		return
-	for y in [215, 578]:
-		draw_line(Vector2(808, y), Vector2(1252, y), Color("#465550"), 1)
+	draw_line(Vector2(808, 215), Vector2(1252, 215), Color("#465550"), 1)

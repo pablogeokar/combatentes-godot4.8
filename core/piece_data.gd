@@ -21,7 +21,7 @@ var rank: int:
 var is_movable: bool:
 	get: return rank > 0
 var badge: String:
-	get: return "B" if rank < 0 else "⚑" if rank == 0 else str(rank)
+	get: return "B" if rank < 0 else "Bd" if rank == 0 else str(rank)
 
 func _init(kind: PieceType = PieceType.SPY, side: Team = Team.BLUE, serial := 0) -> void:
 	special_type = kind

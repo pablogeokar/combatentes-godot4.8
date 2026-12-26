@@ -5,6 +5,8 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import { hashPassword, verifyPassword } from './auth.js';
 import type { Repo } from './db/repo.js';
+import { Board } from './game/board.js';
+import { COUNTS } from './game/types.js';
 import { clientMessage, GameManager } from './game/manager.js';
 
 export interface AppOptions {
@@ -25,6 +27,23 @@ const credentials = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/, 'Use 3 a 20 caracteres: letras, números ou _.'),
   password: z.string().min(8).max(128),
 });
+
+const formation = z.object({
+  name: z.string().trim().min(1).max(40).regex(/^[^\x00-\x1f\x7f]+$/),
+  replace: z.boolean().default(false),
+  cells: z.array(z.number().int().min(1).max(COUNTS.length - 1)).length(40).refine((cells) => {
+    if (!COUNTS.every((n, type) => cells.filter((v) => v === type).length === n)) return false;
+    const board = new Board();
+    board.place('blue', cells.map((type, id) => ({ type, id, team: 'blue' })));
+    return board.canMove('blue');
+  }),
+}).strict();
+
+const savedFormation = formation.pick({ name: true, cells: true });
+const editFormation = z.discriminatedUnion('action', [
+  savedFormation.extend({ action: z.literal('rename'), newName: formation.shape.name }),
+  savedFormation.extend({ action: z.literal('delete') }),
+]);
 
 export async function buildApp({ repo, manager, jwtSecret, logger = false }: AppOptions) {
   const app = Fastify({ logger });
@@ -57,6 +76,31 @@ export async function buildApp({ repo, manager, jwtSecret, logger = false }: App
   });
 
   app.get('/me', { preHandler: authenticate }, async (req) => ({ id: req.user.sub, username: req.user.username }));
+
+  app.get('/formations', { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return { formations: await repo.listFormations(req.user.sub) };
+  });
+
+  app.post('/formations', { preHandler: authenticate }, async (req, reply) => {
+    const body = formation.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ message: 'Nome ou formação inválida.' });
+    const { name, cells, replace } = body.data;
+    if (!await repo.saveFormation(req.user.sub, name, cells, replace))
+      return reply.code(409).send({ message: 'Já existe uma formação com este nome.' });
+    return { name };
+  });
+
+  app.post('/formations/edit', { preHandler: authenticate }, async (req, reply) => {
+    const body = editFormation.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ message: 'Nome ou formação inválida.' });
+    const edit = body.data;
+    const result = await repo.editFormation(req.user.sub, edit.name, edit.cells,
+      edit.action === 'rename' ? edit.newName : undefined);
+    if (result === 'stale') return reply.code(412).send({ message: 'A formação mudou ou foi excluída. Atualize a lista.' });
+    if (result === 'duplicate') return reply.code(409).send({ message: 'Já existe uma formação com este nome.' });
+    return { ok: true };
+  });
 
   app.get('/matches', { preHandler: authenticate }, async (req) => ({ matches: await repo.listMatchesForUser(req.user.sub) }));
 
