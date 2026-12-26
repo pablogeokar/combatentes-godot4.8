@@ -116,8 +116,6 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    if rank==1:
-        block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
         # Wind-swept pleats and edging of the short mantle or officer's cloak.
@@ -131,8 +129,8 @@ def coat(rank,cloth):
                             -.066-(.17-.117*t)*cos(a)*ripple))
             rows.append(row)
         patch(rows,cloth,.34,True)
-        patch(rows,LINING if rank!=10 else "713331",.35)
-        patch([np.array(rows[0])-[0,.013,0],rows[0]],GOLD if rank==10 else IRON,.55,True)
+        patch(rows,espiao.INK if rank==1 else LINING if rank!=10 else "713331",.35)
+        patch([np.array(rows[0])-[0,.013,0],rows[0]],espiao.TEAL if rank==1 else GOLD if rank==10 else IRON,.55,True)
     if rank==8:
         coronel.tunic()
         return
@@ -160,20 +158,7 @@ def coat(rank,cloth):
     if rank==5:
         tenente.tunic()
         return
-    else:
-        for s in [-1,1]:
-            rod((s*.122,.796,.069),(s*.091,.621,.086),.025,HIDE)
-            block((s*.108,.731,.101),.045,.024,.016,BRASS)
-            block((s*.095,.587,.109),.07,.066,.035,HIDE)
-            gem(s*.095,.596,.128,.006)
-        for i in range(3):
-            gem(0,.657+.046*i,.113,.007,BRASS)
-    if rank==1:
-        for i in range(3):
-            band(.817+i*.02,.116-i*.006,.111-i*.004,.024,BLACK if rank==1 else MOSS)
-        rings([(.864,.106,.106),(.873,.085,.09),(.852,.063,.066)],NAVY if rank==1 else FIELD)
-        for j in range(2):
-            band(.823+.021*j,.117-.006*j,.112-.004*j,.006,NAVY if rank==1 else FIELD)
+    espiao.tunic()
 
 
 def arms(rank,cloth):
@@ -206,8 +191,10 @@ def arms(rank,cloth):
         stud(elbow,(.055,.054,.055),cloth)
         rod(elbow,wrist,.054,cloth,.042,10)
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
-        stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
-        stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        stud(hand,(.044,.046,.042),espiao.INK if rank==1 else OAK if rank<10 else WHITE)
+        stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),espiao.NAVY if rank==1 else HIDE if rank<10 else WHITE)
+        if rank==1:
+            espiao.glove(s,elbow*1000,wrist*1000)
         if rank==2:
             soldado.gloves(s,elbow*1000,wrist*1000)
         if rank==3:
@@ -246,9 +233,7 @@ def arms(rank,cloth):
             tenente.shoulder(s)
         joints.extend([(0, 0)] * (len(mesh.vertices) - len(joints)))
     if rank==1:
-        rod((-.065,.568,.208),(.071,.686,.208),.016,OAK)
-        rod((.043,.716,.207),(.102,.657,.207),.011,IRON)
-        rod((.071,.686,.208),(.244,.878,.208),.027,GREY,0,4)
+        espiao.dagger()
     elif rank==2:
         rod((-.237,.479,.181),(.094,.699,.181),.037,HIDE,.023)
         rod((.012,.666,.183),(.284,.844,.183),.021,DARK,.014)
