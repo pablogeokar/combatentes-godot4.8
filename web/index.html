@@ -20,8 +20,7 @@
 		}
 		#loading[hidden] { opacity: 0; visibility: hidden; pointer-events: none; }
 		#loading.board { transition: none; }
-		svg { width: clamp(54px, 16vmin, 124px); }
-		h1 { font: bold clamp(22px, 7vw, 56px) Georgia, serif; letter-spacing: .09em; margin: .4em 0 .8em; }
+		#logo { width: min(86vw, 78vh, 520px); height: auto; margin-bottom: 12px; }
 		#track { width: min(68vw, 320px); background: #ffffff21; height: 4px; overflow: hidden; }
 		#bar { height: 100%; background: currentColor; transform-origin: left; }
 		.busy #bar { animation: scan 1.2s ease-in-out infinite alternate; }
@@ -33,14 +32,7 @@
 <body>
 	<canvas id="canvas" tabindex="0"></canvas>
 	<div id="loading" class="busy" role="status">
-		<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" aria-hidden="true">
-			<circle cx="60" cy="60" r="46"/>
-			<circle cx="60" cy="60" r="42" stroke-dasharray="1 4.498" stroke-width="4"/>
-			<path d="M30 30L60 49 90 30 71 60 90 90 60 71 30 90 49 60Z"/>
-			<path d="M60 2L70 50 118 60 70 70 60 118 50 70 2 60 50 50Z" fill="#172725"/>
-			<path d="M60 60V2L70 50ZM60 60H118L70 70ZM60 60V118L50 70ZM60 60H2L50 50Z" fill="currentColor"/>
-		</svg>
-		<h1>COMBATENTES</h1>
+		<img id="logo" src="index.png" alt="Combatentes" width="1448" height="1086" fetchpriority="high">
 		<div id="track"><div id="bar"></div></div>
 		<p id="message">Carregando o jogo…</p>
 		<noscript>Ative o JavaScript para jogar.</noscript>
@@ -78,7 +70,7 @@
 		async function start() {
 			const missing = Engine.getMissingFeatures({ threads: false });
 			if (missing.length) throw new Error(missing.join(', '));
-			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":28600288,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":31037368,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 			await engine.startGame({
 				onProgress(current, total) {
 					if (!total || loading.hidden || loading.classList.contains('board')) return;
