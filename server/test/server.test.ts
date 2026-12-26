@@ -180,4 +180,17 @@ it('salva formações nomeadas por conta, valida as peças e exige confirmação
   const login = await app.inject({ method: 'POST', url: '/auth/login', payload: { username, password: 'senha-segura-1' } });
   expect(await list(login.json().token)).toEqual([{ name: 'Ataque', cells }, { name: 'Defesa', cells: changed }]);
   expect(await list(b)).toEqual([{ name: 'Defesa', cells }]);
+  const edit = (token: string, name: string, layout: number[], newName?: string) =>
+    app.inject({ method: 'POST', url: '/formations/edit', headers: token ? { authorization: 'Bearer ' + token } : {},
+      payload: { action: newName === undefined ? 'delete' : 'rename', name, newName, cells: layout } });
+  expect((await edit('', 'Defesa', cells)).statusCode).toBe(401);
+  expect((await edit(b, 'Ataque', cells)).statusCode).toBe(412);
+  expect((await edit(a, 'Defesa', cells)).statusCode).toBe(412);
+  expect((await edit(a, 'Defesa', changed, '  ')).statusCode).toBe(400);
+  expect((await edit(a, 'Defesa', changed, 'Ataque')).statusCode).toBe(409);
+  expect((await edit(a, 'Defesa', changed, ' Sul ')).statusCode).toBe(200);
+  expect(await list(login.json().token)).toEqual([{ name: 'Ataque', cells }, { name: 'Sul', cells: changed }]);
+  expect((await edit(a, 'Sul', changed)).statusCode).toBe(200);
+  expect(await list(a)).toEqual([{ name: 'Ataque', cells }]);
+  expect(await list(b)).toEqual([{ name: 'Defesa', cells }]);
 });

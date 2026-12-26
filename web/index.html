@@ -70,7 +70,7 @@
 		async function start() {
 			const missing = Engine.getMissingFeatures({ threads: false });
 			if (missing.length) throw new Error(missing.join(', '));
-			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":32706472,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":32710184,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 			await engine.startGame({
 				onProgress(current, total) {
 					if (!total || loading.hidden || loading.classList.contains('board')) return;

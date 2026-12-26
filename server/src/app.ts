@@ -39,6 +39,12 @@ const formation = z.object({
   }),
 }).strict();
 
+const savedFormation = formation.pick({ name: true, cells: true });
+const editFormation = z.discriminatedUnion('action', [
+  savedFormation.extend({ action: z.literal('rename'), newName: formation.shape.name }),
+  savedFormation.extend({ action: z.literal('delete') }),
+]);
+
 export async function buildApp({ repo, manager, jwtSecret, logger = false }: AppOptions) {
   const app = Fastify({ logger });
   await app.register(cors, { origin: true });
@@ -83,6 +89,17 @@ export async function buildApp({ repo, manager, jwtSecret, logger = false }: App
     if (!await repo.saveFormation(req.user.sub, name, cells, replace))
       return reply.code(409).send({ message: 'Já existe uma formação com este nome.' });
     return { name };
+  });
+
+  app.post('/formations/edit', { preHandler: authenticate }, async (req, reply) => {
+    const body = editFormation.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ message: 'Nome ou formação inválida.' });
+    const edit = body.data;
+    const result = await repo.editFormation(req.user.sub, edit.name, edit.cells,
+      edit.action === 'rename' ? edit.newName : undefined);
+    if (result === 'stale') return reply.code(412).send({ message: 'A formação mudou ou foi excluída. Atualize a lista.' });
+    if (result === 'duplicate') return reply.code(409).send({ message: 'Já existe uma formação com este nome.' });
+    return { ok: true };
   });
 
   app.get('/matches', { preHandler: authenticate }, async (req) => ({ matches: await repo.listMatchesForUser(req.user.sub) }));

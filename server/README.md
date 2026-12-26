@@ -24,6 +24,7 @@ Mudou `src/db/schema.ts`? Rode `npm run db:generate` e commite a pasta `drizzle/
 | `GET /me` | Bearer | Usuário do token |
 | `GET /formations` | Bearer | Lista as formações da conta autenticada em `formations`, com `name` e `cells` |
 | `POST /formations` | Bearer | Salva `{name, cells, replace?}`. Um nome já usado retorna 409 até que o jogador confirme com `replace: true` |
+| `POST /formations/edit` | Bearer | Envie `{action: "rename", name, newName, cells}` para renomear ou `{action: "delete", name, cells}` para excluir. Retorna 409 para nome ocupado e 412 se a formação mudou desde a leitura. |
 | `GET /matches` | Bearer | Últimas partidas do jogador |
 | `GET /matches/:id` | Bearer | Partida e jogadas (posicionamentos só após o fim) |
 | `GET /health` | não | Healthcheck |

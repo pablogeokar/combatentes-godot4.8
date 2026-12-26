@@ -144,7 +144,8 @@ func formations(payload := {}) -> Dictionary:
 	var method := HTTPClient.METHOD_GET if payload.is_empty() else HTTPClient.METHOD_POST
 	var body := "" if payload.is_empty() else JSON.stringify(payload)
 	var failure := {"ok": false, "message": "Servidor indisponível. Tente novamente ou use o dispositivo."}
-	if req.request(server_url + "/formations", headers, method, body) != OK:
+	var route := "/formations/edit" if payload.has("action") else "/formations"
+	if req.request(server_url + route, headers, method, body) != OK:
 		req.queue_free()
 		return failure
 	var res: Array = await req.request_completed
@@ -158,6 +159,8 @@ func formations(payload := {}) -> Dictionary:
 		return failure
 	if res[1] == 400:
 		return {"ok": false, "message": "Verifique o nome e o posicionamento das peças."}
+	if res[1] == 412:
+		return {"ok": false, "status": 412, "message": "A formação mudou ou foi excluída. Atualize a lista."}
 	if res[1] == 409:
 		return {"ok": false, "status": 409, "message": "Este nome já existe na conta."}
 	if res[1] != 200:

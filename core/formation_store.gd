@@ -21,34 +21,35 @@ func validate(cells: Variant) -> Array[int]:
 		layout.append(kind)
 	return layout
 
-func _read(file_path: String) -> Dictionary:
+func _read(file_path: String) -> Variant:
 	if not FileAccess.file_exists(file_path):
-		return {}
+		return null
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(file_path)) != OK:
-		return {}
+		return null
 	var data = json.data
 	if not data is Dictionary or not data.get("version") is float:
-		return {}
+		return null
 	if data.version == 1:
 		data = {"version": VERSION, "formations": {DEFAULT_NAME: data.get("cells")}}
 	if data.version != VERSION or not data.get("formations") is Dictionary:
-		return {}
+		return null
 	var result := {}
 	for title in data.formations:
 		var layout := validate(data.formations[title])
 		if layout.is_empty() or title.strip_edges().is_empty():
-			return {}
+			return null
 		result[title] = layout
 	return result
 
+# An empty library is valid after deleting the last formation.
 func list_local() -> Dictionary:
+	var entries = _read(path)
 	recovered = false
-	var entries := _read(path)
-	if entries.is_empty():
+	if entries == null:
 		entries = _read(path + ".bak")
-		recovered = not entries.is_empty()
-	return entries
+		recovered = entries != null
+	return entries if entries != null else {}
 
 func read(title := DEFAULT_NAME) -> Array[int]:
 	var entries := list_local()
@@ -61,9 +62,24 @@ func save(layout: Array[int], title := DEFAULT_NAME) -> bool:
 	if title.is_empty() or title.length() > 40 or validate(layout).is_empty():
 		return false
 	var entries := list_local()
-	if entries.is_empty() and FileAccess.file_exists(path):
+	if entries.is_empty() and FileAccess.file_exists(path) and _read(path) == null:
 		return false
 	entries[title] = layout
+	return _write(entries)
+
+func edit_local(original: String, expected: Array, new_name: Variant = null) -> bool:
+	var entries := list_local()
+	if not entries.has(original) or entries[original] != expected:
+		return false
+	if new_name != null:
+		var key: String = new_name.strip_edges()
+		if key.is_empty() or key.length() > 40 or entries.has(key):
+			return false
+		entries[key] = entries[original]
+	entries.erase(original)
+	return _write(entries, true)
+
+func _write(entries: Dictionary, refresh_backup := false) -> bool:
 	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if not file:
@@ -76,4 +92,9 @@ func save(layout: Array[int], title := DEFAULT_NAME) -> bool:
 	if not recovered and FileAccess.file_exists(path):
 		if DirAccess.rename_absolute(path, path + ".bak") != OK:
 			return false
-	return DirAccess.rename_absolute(temp, path) == OK
+	if DirAccess.rename_absolute(temp, path) != OK:
+		return false
+	# Recovery must not bring back a deleted formation or its former name.
+	if refresh_backup and DirAccess.copy_absolute(path, path + ".bak") != OK:
+		DirAccess.remove_absolute(path + ".bak")
+	return true
