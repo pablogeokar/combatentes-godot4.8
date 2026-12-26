@@ -57,3 +57,13 @@ export const moves = pgTable(
   },
   (t) => [uniqueIndex('moves_match_ply_idx').on(t.matchId, t.ply)],
 );
+
+export const formations = pgTable(
+  'formations',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    cells: jsonb('cells').$type<number[]>().notNull(),
+  },
+  (t) => [uniqueIndex('formations_user_name_idx').on(t.userId, t.name)],
+);

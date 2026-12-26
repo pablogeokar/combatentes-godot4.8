@@ -21,6 +21,7 @@ var in_match := false
 var last_bell_ply := -1
 var match_bar := preload("res://scenes/match_bar.gd").new()
 var mobile_hud := preload("res://scenes/mobile_hud.gd").new()
+var formations := preload("res://scenes/formation_dialog.gd").new()
 var reserve := preload("res://scenes/reserve.gd").new()
 var screen_button: Button
 var status: Label
@@ -177,6 +178,9 @@ func _ready() -> void:
 	add_child(mobile_hud)
 	move_child(mobile_hud, $DuelOverlay.get_index())
 	get_viewport().size_changed.connect(_layout)
+	add_child(formations)
+	reserve.formation_requested.connect(formations.open)
+	mobile_hud.reserve.formation_requested.connect(formations.open)
 	_build_toast()
 	GameManager.changed.connect(refresh)
 	GameManager.notice.connect(_toast.bind(4.0))
@@ -319,6 +323,8 @@ func leave() -> void:
 		refresh()
 func refresh() -> void:
 	var game := GameManager
+	if formations.visible and not game.can_edit():
+		formations.close()
 	var setup := game.phase == game.Phase.SETUP
 	var over := game.phase == game.Phase.GAME_OVER
 	if setup or over:

@@ -5,7 +5,7 @@ var hint := Label.new()
 var edit := Button.new()
 var save_button := Button.new()
 var load_button := Button.new()
-var pending: Button
+signal formation_requested(saving: bool)
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -48,30 +48,10 @@ func _ready() -> void:
 	add_child(edit)
 	for button in [save_button, load_button]:
 		preload("res://scenes/ui_art.gd").button(button)
-		button.pressed.connect(_formation_pressed.bind(button))
+		button.pressed.connect(formation_requested.emit.bind(button == save_button))
 		add_child(button)
 	save_button.tooltip_text = "Salve as 40 peças depois de liberar uma saída."
-	load_button.tooltip_text = "Use a formação salva neste dispositivo."
-
-func _formation_pressed(button: Button) -> void:
-	if pending != null and pending != button:
-		refresh()
-		return
-	var saving := button == save_button
-	var replaces := GameManager.formation.exists() if saving else GameManager.reserve.size() < 40
-	if replaces and pending != button:
-		pending = button
-		hint.text = "Substituir a formação salva?" if saving else "Substituir as peças no tabuleiro?"
-		button.text = "Confirmar"
-		var cancel := load_button if saving else save_button
-		cancel.text = "Cancelar"
-		cancel.disabled = false
-		return
-	refresh()
-	if saving:
-		GameManager.save_formation()
-	else:
-		GameManager.load_formation()
+	load_button.tooltip_text = "Escolha uma formação do dispositivo ou da conta."
 
 func arrange(width: float, cards_height: float, instructions_y: float, row_height: float) -> void:
 	var mobile := width > 500
@@ -98,11 +78,10 @@ func arrange(width: float, cards_height: float, instructions_y: float, row_heigh
 
 func refresh() -> void:
 	var game := GameManager
-	pending = null
 	save_button.text = "Salvar formação"
 	load_button.text = "Carregar formação"
 	save_button.disabled = not game.can_save_formation()
-	load_button.disabled = not game.can_edit() or not game.formation.exists()
+	load_button.disabled = not game.can_edit()
 	for kind in choices:
 		var item := choices[kind]
 		var count := game.remaining(kind)

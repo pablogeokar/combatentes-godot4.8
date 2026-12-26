@@ -73,26 +73,35 @@ func can_save_formation() -> bool:
 func _home_cell(index: int) -> Vector2i:
 	return HOME.position + Vector2i(index % HOME.size.x, floori(index / float(HOME.size.x)))
 
-func save_formation() -> bool:
+func current_formation() -> Array[int]:
 	if not can_save_formation():
-		return false
+		return []
 	var layout: Array[int] = []
 	for i in HOME.get_area():
 		var piece: PieceData = board.grid.get(_home_cell(i))
 		if not piece or piece.team != BLUE:
-			return false
+			return []
 		layout.append(piece.special_type)
-	if not formation.save(layout):
+	return layout
+
+func save_formation(title := "Minha formação") -> bool:
+	var layout := current_formation()
+	if layout.is_empty():
+		return false
+	if not formation.save(layout, title):
 		notice.emit("Não foi possível salvar a formação.")
 		return false
 	changed.emit()
 	notice.emit("Formação salva neste dispositivo.")
 	return true
 
-func load_formation() -> bool:
+func load_formation(title := "Minha formação") -> bool:
+	var layout := formation.read(title)
+	return apply_formation(layout, formation.recovered)
+
+func apply_formation(layout: Array[int], recovered := false) -> bool:
 	if not can_edit():
 		return false
-	var layout := formation.read()
 	if layout.is_empty():
 		notice.emit("Não foi possível ler a formação salva.")
 		return false
@@ -116,7 +125,7 @@ func load_formation() -> bool:
 	selected = NONE
 	placing = 0
 	changed.emit()
-	notice.emit("Formação recuperada da cópia de segurança." if formation.recovered else "Formação carregada.")
+	notice.emit("Formação recuperada da cópia de segurança." if recovered else "Formação carregada.")
 	return true
 
 func remaining(kind: int) -> int:

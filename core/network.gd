@@ -55,7 +55,7 @@ func logout() -> void:
 	username = ""
 	_save()
 # Retorna {"ok": bool, "message": String}.
-func authenticate(path: String, user: String, password: String) -> Dictionary:
+func authenticate(path: String, user: String, password: String, active := Callable()) -> Dictionary:
 	var req := HTTPRequest.new()
 	req.timeout = 70.0 # o plano gratuito do Render leva cerca de 1 min para acordar
 	add_child(req)
@@ -65,6 +65,8 @@ func authenticate(path: String, user: String, password: String) -> Dictionary:
 		return {"ok": false, "message": "Endereço do servidor inválido."}
 	var res: Array = await req.request_completed
 	req.queue_free()
+	if not active.is_null() and (not active.is_valid() or not active.call()):
+		return {"ok": false, "message": "Login cancelado."}
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		return {"ok": false, "message": "Não foi possível conectar ao servidor."}
 	var data = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
@@ -129,3 +131,35 @@ func _process(delta: float) -> void:
 			elif wants_connection:
 				retry_in = retry_delay
 				retry_delay = minf(retry_delay * 2.0, 10.0)
+
+# Read or save the authenticated user's formations, independently of the match socket.
+func formations(payload := {}) -> Dictionary:
+	if not has_session():
+		return {"ok": false, "status": 401, "message": "Entre na sua conta."}
+	var session := token
+	var req := HTTPRequest.new()
+	req.timeout = 70.0
+	add_child(req)
+	var headers := PackedStringArray(["Authorization: Bearer " + session, "Content-Type: application/json"])
+	var method := HTTPClient.METHOD_GET if payload.is_empty() else HTTPClient.METHOD_POST
+	var body := "" if payload.is_empty() else JSON.stringify(payload)
+	var failure := {"ok": false, "message": "Servidor indisponível. Tente novamente ou use o dispositivo."}
+	if req.request(server_url + "/formations", headers, method, body) != OK:
+		req.queue_free()
+		return failure
+	var res: Array = await req.request_completed
+	req.queue_free()
+	if session != token or res[0] != HTTPRequest.RESULT_SUCCESS:
+		return failure
+	if res[1] == 401:
+		return {"ok": false, "status": 401, "message": "Sessão expirada. Entre novamente."}
+	var data = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+	if not data is Dictionary:
+		return failure
+	if res[1] == 400:
+		return {"ok": false, "message": "Verifique o nome e o posicionamento das peças."}
+	if res[1] == 409:
+		return {"ok": false, "status": 409, "message": "Este nome já existe na conta."}
+	if res[1] != 200:
+		return failure
+	return {"ok": true, "entries": data.get("formations", [])}

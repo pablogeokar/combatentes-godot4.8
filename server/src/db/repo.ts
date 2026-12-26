@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from './index.js';
-import { matches, moves, users, type SetupPiece } from './schema.js';
+import { formations, matches, moves, users, type SetupPiece } from './schema.js';
 import type { EndReason, MoveRecord } from '../game/match.js';
 import type { Team, Winner } from '../game/types.js';
 
@@ -17,6 +17,17 @@ export function createRepo(db: Db) {
     async findUserById(id: string) {
       const [row] = await db.select().from(users).where(eq(users.id, id));
       return row ?? null;
+    },
+    async listFormations(userId: string) {
+      return db.select({ name: formations.name, cells: formations.cells }).from(formations)
+        .where(eq(formations.userId, userId)).orderBy(asc(formations.name));
+    },
+    async saveFormation(userId: string, name: string, cells: number[], replace: boolean) {
+      const insert = db.insert(formations).values({ userId, name, cells });
+      const rows = await (replace
+        ? insert.onConflictDoUpdate({ target: [formations.userId, formations.name], set: { cells } })
+        : insert.onConflictDoNothing()).returning({ name: formations.name });
+      return rows.length === 1;
     },
     async createMatch(blueUserId: string, redUserId: string, roomCode: string | null) {
       const [row] = await db.insert(matches).values({ blueUserId, redUserId, roomCode, status: 'setup' }).returning({ id: matches.id });
