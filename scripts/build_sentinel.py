@@ -279,7 +279,7 @@ def take_mesh():
     return result
 
 
-def export(out, models):
+def export(out, models, joints=None):
     data = bytearray()
     views, accessors = [], []
     def append(blob):
@@ -287,12 +287,12 @@ def export(out, models):
         data.extend(blob)
         data.extend(bytes(-len(data)%4))
         return len(views)-1
-    def attribute(array, kind="VEC3"):
+    def attribute(array, kind="VEC3", bounds=False):
         index = kind == "SCALAR"
         vals = np.array(array,dtype="<u2" if index else "<f4")
         item = dict(bufferView=append(vals.tobytes()), componentType=5123 if index else 5126,
                     count=len(vals),type=kind)
-        if len(accessors)%5 == 0:
+        if bounds:
             item.update(min=vals.min(axis=0).tolist(),max=vals.max(axis=0).tolist())
         accessors.append(item)
         return len(accessors)-1
@@ -300,8 +300,10 @@ def export(out, models):
     for name, center, (vertices,normals,colors,uv,triangles) in models:
         assert len(vertices)<65536 and np.isfinite(normals).all()
         print(name,len(vertices),"vertices,",len(triangles),"triangles")
-        attrs = dict(POSITION=attribute(vertices),NORMAL=attribute(normals),
+        attrs = dict(POSITION=attribute(vertices, bounds=True),NORMAL=attribute(normals),
                      COLOR_0=attribute(colors),TEXCOORD_0=attribute(uv,"VEC2"))
+        if joints and name in joints:
+            attrs["TEXCOORD_1"] = attribute(joints[name], "VEC2")
         primitive = dict(attributes=attrs,indices=attribute(np.ravel(triangles),"SCALAR"),material=0)
         node = dict(name=name, mesh=len(meshes))
         if center:

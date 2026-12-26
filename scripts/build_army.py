@@ -214,11 +214,6 @@ def coat(rank,cloth):
     if rank == 4:
         for y in [.646,.69,.734]:
             block((0,y,.127),.211,.039,.03,FIELD)
-    if rank == 9:
-        for s in [-1,1]:
-            rod((s*.045,.66,.148),(s*.041,.757,.128),.038,BLACK,.028)
-            rod((s*.045,.639,.152),(s*.045,.67,.146),.042,IRON)
-            rod((s*.05,.745,.118),(s*.104,.823,.068),.008,HIDE)
     if rank==8:
         block((.119,.741,.125),.07,.116,.048,DARK)
         rod((.132,.786,.122),(.151,1.022,.127),.006,BLACK)
@@ -238,6 +233,11 @@ def arms(rank,cloth):
         8: ((-.144,.643,.169),(.122,.531,.14)),
         9: ((-.175,.562,.144),(.084,.68,.191)),
         10: ((-.173,.739,.162),(.236,.587,.132))}
+    # UV2.x identifies the arm that carries each rigid accessory in combat.
+    joints = [(0, 0)] * len(mesh.vertices)
+    def mark(side):
+        joints.extend([(.25 if side < 0 else .75, 0)] * (len(mesh.vertices) - len(joints)))
+
     for s,hand in zip([-1,1],poses[rank]):
         shoulder = np.array([s*.162,.756,0])
         elbow = np.array([s*.222,.601,.061])
@@ -253,6 +253,7 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        mark(s)
         if rank==10:
             stud((s*.173,.813,0),(.084,.027,.082),GOLD,12)
             for a in np.linspace(-1.8,1.8,10):
@@ -266,6 +267,7 @@ def arms(rank,cloth):
             for j in range(3):
                 for k in [-1,1]:
                     rod((s*.25,.704+j*.023,.026),(s*.237,.72+j*.023,.026+k*.034),.007,GOLD)
+        joints.extend([(0, 0)] * (len(mesh.vertices) - len(joints)))
     if rank==1:
         rod((-.065,.568,.208),(.071,.686,.208),.016,OAK)
         rod((.043,.716,.207),(.102,.657,.207),.011,IRON)
@@ -283,6 +285,8 @@ def arms(rank,cloth):
         for s in [-1,1]:
             rod((-.164,.766,.18),(-.164+s*.031,.792,.18),.015,GREY)
             rod((-.164+s*.031,.792,.18),(-.164+s*.031,.83,.18),.014,GREY)
+        mark(-1)
+        for s in [-1,1]:
             rod((.131+s*.022,.567,.193),(.131,.72,.193),.012,RED)
             rod((.131,.72,.193),(.131+s*.017,.778,.193),.012,IRON,.007)
         gem(.131,.72,.206,.014,GREY)
@@ -298,6 +302,7 @@ def arms(rank,cloth):
         rod((x,.49,.14),(x,.637,.14),.016,HIDE)
         rod((x-.067,.639,.14),(x+.067,.639,.14),.012,GOLD)
         rod((x,.643,.14),(x+.053,1.042,.11),.021,GREY,.003,4)
+        mark(1)
         if rank==10:
             rod((-.174,.691,.195),(-.174,.871,.195),.02,NAVY)
             for h in [.69,.721,.854,.873]:
@@ -320,6 +325,15 @@ def arms(rank,cloth):
     elif rank==9:
         rod((-.173,.113,.146),(-.173,.58,.146),.013,OAK)
         stud((-.173,.597,.146),(.025,.024,.025),BRASS)
+
+    mark(-1 if rank in (1,9,10) else 1)
+    if rank == 9:
+        for s in [-1,1]:
+            rod((s*.045,.66,.148),(s*.041,.757,.128),.038,BLACK,.028)
+            rod((s*.045,.639,.152),(s*.045,.67,.146),.042,IRON)
+            rod((s*.05,.745,.118),(s*.104,.823,.068),.008,HIDE)
+        joints.extend([(.5,0)] * (len(mesh.vertices) - len(joints)))
+    return joints
 
 
 def bomb():
@@ -388,6 +402,7 @@ def flag():
 
 def generate():
     models = []
+    joints = {}
     for i,name in enumerate(NAMES):
         pedestal(BLUE)
         if name == "Bomba":
@@ -396,10 +411,10 @@ def generate():
             flag()
         else:
             coat(i+1,COATS[i])
-            arms(i+1,COATS[i])
             head(i+1)
+            joints[name] = arms(i+1,COATS[i])
         models.append((name,[(i%4-1.5)*.95,0,(i//4-1)*1.5],mesh.take_mesh()))
-    mesh.export(mesh.OUT.with_name("army.glb"),models)
+    mesh.export(mesh.OUT.with_name("army.glb"),models,joints)
 
 
 if __name__ == "__main__":

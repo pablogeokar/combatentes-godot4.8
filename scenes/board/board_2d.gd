@@ -43,7 +43,6 @@ func _ready() -> void:
 	$Map.texture = stage.get_texture()
 	GameManager.changed.connect(refresh)
 	GameManager.movement_started.connect(_animate)
-	GameManager.duel_started.connect(func(_a, _b, _result): rig.stop())
 	mouse_exited.connect(_hover.bind(GameManager.NONE))
 
 func fit_view(bounds: Vector2) -> void:
@@ -129,7 +128,7 @@ func _gui_input(event: InputEvent) -> void:
 				GameManager.click(cell_at(event.position), true)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.pressed and not event.echo and event.keycode == KEY_R and is_visible_in_tree():
+	if GameManager.phase != GameManager.Phase.DUEL and event.pressed and not event.echo and event.keycode == KEY_R and is_visible_in_tree():
 		rig.reset()
 		get_viewport().set_input_as_handled()
 
@@ -168,7 +167,7 @@ func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
 	var end := Board.cell_center(to)
 	if attack:
 		# Leave part of the defender visible until the duel takes over.
-		end = end.move_toward(Board.cell_center(from), 0.72)
+		end = end.move_toward(Board.cell_center(from), 0.96)
 	motion = create_tween().set_parallel(true)
 	_slide(views[from], end, duration, swapping, attack)
 	if swapping:
@@ -209,7 +208,7 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 			var point := view.position if local_turn else original.lerp(view.position, enter)
 			var weight := lerpf(initial, 1.0, enter)
 			# Finish the opponent’s move in the player’s chosen overview.
-			if attack or not local_turn:
+			if not attack and not local_turn:
 				weight *= 1.0 - finish
 			rig.track(point, weight)
 		elif follow and follow_moves:
@@ -289,6 +288,8 @@ func _badge(center: Vector2, value: String, enemy: bool) -> void:
 func _draw() -> void:
 	draw_set_transform($Map.position, 0.0, $Map.scale)
 	var game := GameManager
+	if game.phase == game.Phase.DUEL:
+		return
 	if game.phase == game.Phase.MOVING:
 		_outline(game.target, GOLD, 3)
 	for cell in moves:

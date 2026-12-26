@@ -102,7 +102,14 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	check(rig.amount > 0.99 and game.phase == game.Phase.MOVING, "aproximação até a batalha")
 	await game.duel_started
-	check(is_zero_approx(rig.amount) and rig.angles == current, "duelo restaura a visão geral escolhida")
+	check(is_zero_approx(rig.amount) and rig.angles == current, "duelo preserva o ângulo escolhido")
+	await create_timer(0.65).timeout
+	var camera: Camera3D = board.camera
+	for duelist in [game.selected, game.target]:
+		var anchor: Vector3 = board.views[duelist].position + Vector3.UP * 0.5
+		check(camera.is_position_in_frustum(anchor) and camera.position.distance_to(anchor) < 7, "close do duelo")
+	await game.changed
+	check(rig.angles == current and camera.position.is_equal_approx(camera.basis * rig.overview), "restaura a visão após o combate")
 	DirAccess.remove_absolute(rig.settings_path)
 	main.queue_free()
 	await create_timer(0.25).timeout
