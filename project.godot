@@ -19,6 +19,7 @@ boot_splash/image.web="res://assets/logo.png"
 [autoload]
 
 Network="*res://core/network.gd"
+WebTextInput="*res://core/web_text_input.gd"
 GameManager="*res://core/game_manager.gd"
 
 [display]
@@ -26,6 +27,7 @@ GameManager="*res://core/game_manager.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=800
 window/size/mode=3
+window/size/mode.web=0
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6

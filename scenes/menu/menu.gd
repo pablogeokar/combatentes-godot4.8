@@ -64,10 +64,14 @@ func _button(text: String, primary := false) -> Button:
 	item.add_theme_font_size_override("font_size", 18)
 	Art.button(item, primary)
 	return item
-func _edit(placeholder: String, secret := false) -> LineEdit:
+func _edit(placeholder: String, secret := false, autocomplete := "off") -> LineEdit:
 	var item := LineEdit.new()
 	item.placeholder_text = placeholder
 	item.secret = secret
+	# Só abre o teclado quando o usuário toca no campo, nunca por foco automático.
+	item.virtual_keyboard_show_on_focus = false
+	item.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PASSWORD if secret else LineEdit.KEYBOARD_TYPE_DEFAULT
+	WebTextInput.attach(item, autocomplete)
 	item.custom_minimum_size = Vector2(0, 50)
 	item.add_theme_font_size_override("font_size", 18)
 	item.add_theme_color_override("font_color", PAPER)
@@ -181,6 +185,20 @@ func _open_board() -> void:
 		else:
 			_say("Não foi possível abrir o tabuleiro.")
 
+# Sobe a tela quando o teclado virtual cobre o campo em edição.
+var lift := 0.0
+func _process(delta: float) -> void:
+	var target := 0.0
+	var keyboard := WebTextInput.keyboard_height()
+	var focused := WebTextInput.editing(get_viewport())
+	if keyboard > 0.0 and focused and focused.is_visible_in_tree():
+		var stretch := get_viewport().get_final_transform().get_scale().y
+		var bottom := WebTextInput.window_rect(focused).end.y + lift * stretch
+		var limit := float(get_window().size.y) - keyboard - 16.0 * stretch
+		target = maxf(0.0, bottom - limit) / stretch
+	if not is_equal_approx(lift, target):
+		lift = move_toward(lift, target, maxf(1.0, absf(target - lift)) * minf(1.0, delta * 14.0))
+		position.y = -lift
 func _layout() -> void:
 	var area := Rect2(Vector2.ZERO, size)
 	if OS.has_feature("mobile"):
@@ -214,7 +232,9 @@ func _show(id: String) -> void:
 		server_note.text = "Servidor: " + Network.server_url
 		username_edit.text = Network.username
 		password_edit.text = ""
-		(password_edit if username_edit.text != "" else username_edit).grab_focus()
+		# Em telas de toque o foco automático não abre o teclado e só confunde.
+		if not DisplayServer.is_touchscreen_available():
+			(password_edit if username_edit.text != "" else username_edit).grab_focus()
 	elif id == "lobby":
 		_refresh_lobby()
 func _say(text: String, good := false) -> void:
@@ -257,11 +277,11 @@ func _build_login() -> void:
 	server_note.autowrap_mode = TextServer.AUTOWRAP_OFF
 	login.add_child(server_note)
 	login.add_child(_label("Conta", 14, MUTED, false, false))
-	username_edit = _edit("Usuário (3 a 20: letras, números ou _)")
+	username_edit = _edit("Usuário (3 a 20: letras, números ou _)", false, "username")
 	username_edit.max_length = 20
-	username_edit.text_submitted.connect(func(_t: String) -> void: password_edit.grab_focus())
+	username_edit.text_submitted.connect(func(_t: String) -> void: WebTextInput.focus(password_edit))
 	login.add_child(username_edit)
-	password_edit = _edit("Senha (mínimo 8 caracteres)", true)
+	password_edit = _edit("Senha (mínimo 8 caracteres)", true, "current-password")
 	password_edit.max_length = 128
 	password_edit.text_submitted.connect(func(_t: String) -> void: _submit("/auth/login"))
 	login.add_child(password_edit)
@@ -277,6 +297,7 @@ func _build_login() -> void:
 func _submit(path: String) -> void:
 	if busy:
 		return
+	WebTextInput.blur_all()
 	var user := username_edit.text.strip_edges().to_lower()
 	var regex := RegEx.create_from_string("^[a-z0-9_]{3,20}$")
 	if regex.search(user) == null:
@@ -303,7 +324,8 @@ func _submit(path: String) -> void:
 func _build_settings() -> void:
 	var page := _screen("settings")
 	page.add_child(_label("Servidor", 14, MUTED, false, false))
-	settings_edit = _edit("https://seu-servidor.com")
+	settings_edit = _edit("https://seu-servidor.com", false, "url")
+	settings_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
 	settings_edit.editable = false
 	settings_edit.text_submitted.connect(func(_t: String) -> void: _toggle_edit())
 	page.add_child(settings_edit)
@@ -331,10 +353,11 @@ func _refresh_settings() -> void:
 	var origin := "local (modo debug)" if AppConfig.is_debug() else "produção"
 	settings_note.text = "Padrão: " + origin if Network.is_default_server() else "Endereço personalizado. O padrão é " + AppConfig.default_server_url()
 func _toggle_edit() -> void:
+	WebTextInput.blur_all()
 	if not editing:
 		editing = true
 		settings_edit.editable = true
-		settings_edit.grab_focus()
+		WebTextInput.focus(settings_edit)
 		settings_edit.caret_column = settings_edit.text.length()
 		edit_button.text = "Salvar"
 		_say("")
@@ -402,6 +425,7 @@ func _toggle_queue() -> void:
 func _toggle_room() -> void:
 	Network.send({"type": "room_cancel" if room_code != "" else "room_create"})
 func _join_room() -> void:
+	WebTextInput.blur_all()
 	var code := code_edit.text.strip_edges().to_upper()
 	if code == "":
 		_say("Digite o código da sala.")
