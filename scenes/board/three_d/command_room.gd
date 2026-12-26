@@ -1,5 +1,7 @@
 extends Node3D
 
+const PROPS := preload("res://assets/room/sala.glb")
+const PROP_SHADER := preload("res://scenes/board/three_d/room_props.gdshader")
 const DESK := preload("res://assets/room/desk.png")
 const FLOOR := preload("res://assets/room/room.png")
 const WALL := preload("res://assets/room/wall.png")
@@ -39,11 +41,22 @@ func _ready() -> void:
 	_box(Vector3(WIDTH - 0.3, 0.43, DEPTH - 0.3), Vector3.DOWN * 0.5, wood)
 	for x in [-1, 1]:
 		for z in [-1, 1]:
-			_box(Vector3(0.56, -FLOOR_Y, 0.56), Vector3(x * 6.42, FLOOR_Y / 2, z * 5.92), wood)
+			_box(Vector3(0.56, -FLOOR_Y - 0.32, 0.56), Vector3(x * 6.42, FLOOR_Y / 2 - 0.16, z * 5.92), wood)
 	var surface := _finish(Color("c3b7a9"))
 	surface.albedo_texture = DESK
+	# Sample bare wood only. The instruments and papers now have volume.
+	surface.uv1_scale = Vector3(0.64, 0.62, 1)
+	surface.uv1_offset = Vector3(0.18, 0.19, 0)
 	surface.metallic_specular = 0.15
 	_plane(self, Vector2(WIDTH, DEPTH), Vector3.ZERO, surface)
+	var props := PROPS.instantiate()
+	var finish := ShaderMaterial.new()
+	finish.shader = PROP_SHADER
+	finish.set_shader_parameter("atlas", WALL)
+	finish.set_shader_parameter("oak", DESK)
+	for part: MeshInstance3D in props.get_children():
+		part.material_override = finish
+	add_child(props)
 	_lantern(Vector3(-6.04, 0, -1.56))
 	_lantern(Vector3(6.04, 0, 1.56))
 
