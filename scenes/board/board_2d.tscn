@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scenes/board/board_2d.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/board/three_d/preview.tscn" id="2"]
+[ext_resource type="Script" path="res://scenes/board/three_d/command_room.gd" id="3"]
 
 [node name="Board2D" type="Control"]
 clip_contents = true
@@ -26,3 +27,6 @@ msaa_3d = 1
 [node name="Scene" parent="Map/Stage" instance=ExtResource("2")]
 
 [node name="Units" type="Node3D" parent="Map/Stage/Scene"]
+
+[node name="CommandRoom" type="Node3D" parent="Map/Stage/Scene"]
+script = ExtResource("3")
