@@ -12,6 +12,8 @@ import sargento
 import cabo_armeiro
 import soldado
 import espiao
+import bomba
+import bandeira
 from build_sentinel import (patch, rings, stud, lathe, pedestal, boots,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
@@ -296,79 +298,15 @@ def arms(rank,cloth):
     return joints
 
 
-def bomb():
-    rings([(.111,0,0),(.111,.358,.358),(.171,.32,.32),(.195,.304,.304),(.195,0,0)],
-          "515159",count=4,smooth=0,angle=pi/4)
-    for s in [-1,1]:
-        for t in [-1,1]:
-            stud((s*.188,.194,t*.188),(.02,.017,.02),BRASS)
-    lathe([(.193,.136),(.24,.136),(.263,.105)],IRON)
-    center = np.array([0,.484,0])
-    stud(center,(.255,)*3,"52535a",28)
-    band(.484,.26,.26,.102,DARK)
-    for y in [.433,.535]:
-        band(y,.262,.262,.011,IRON)
-    for a in np.linspace(0,2*pi,18,endpoint=False):
-        patch([[(.262*sin(t),y,.262*cos(t)) for t in np.linspace(a+shift,a+shift+.166,4)]
-               for y,shift in [(.443,0),(.525,.183)]],"e4ac3a",.8)
-        for y in [.402,.566]:
-            stud((.241*sin(a),y,.241*cos(a)),(.011,)*3,IRON,6)
-    for h,n in [(0,1),(.82,6),(1.57,8),(2.22,5)]:
-        for a in np.linspace(0,2*pi,n,endpoint=False):
-            u = np.array([sin(a)*sin(h),cos(h),cos(a)*sin(h)])
-            rod(center+u*.248,center+u*.27,.041,DARK)
-            rod(center+u*.27,center+u*.337,.024,GREY,.02)
-    for x in [-.19,.19]:
-        block((x,.141,.232),.046,.054,.032,DARK)
-        gem(x,.147,.249,.009,GREY)
-    for i in [-1,0,1]:
-        gem(.035*i,.158,.235,.011,"ff5934")
-
-
-def flag():
-    for j in range(3):
-        r = .34-j*.025
-        y = .111+j*.063
-        rings([(0,0,0),(0,r,r),(.053,r-.014,r-.014),(.062,r-.024,r-.024),(.062,0,0)],
-              ["756957","998971","baa883"][j],(0,y,0),4,0,pi/4)
-    for s in [-1,1]:
-        for t in [-1,1]:
-            block((s*.135,.326,t*.135),.114,.064,.114,SAND)
-    x = -.156
-    rod((x,.21,0),(x,1.062,0),.021,OAK,.015)
-    for y in [.356,.657,1.033]:
-        rod((x,y,0),(x,y+.025,0),.026,GOLD)
-    rod((x,1.063,0),(x,1.154,0),.038,GOLD,0,5)
-    def silk(u,v):
-        return (x+u*.493,.647+.374*v-.077*u+.029*sin(8*u+v),
-                .065*sin(u*8+v*.6)+.012*u*cos(v*5))
-    for l,h,col in [(0,.047,GOLD),(.047,.953,"434f34"),(.953,1,GOLD)]:
-        cloth = [[silk(u,v) for u in np.linspace(0,1,28)] for v in np.linspace(l,h,7)]
-        for flip in [True,False]:
-            patch(cloth,col,.9,flip)
-    for s in [-1,1]:
-        # Embroidered shield and outstretched wings follow the folds on both faces.
-        def relief(u,v):
-            return np.array(silk(u,v))+[0,0,s*.004]
-        for wing in [-1,1]:
-            for i in range(3):
-                patch([[relief(.5+wing*.096,.45+i*.07),relief(.5+wing*(.236+i*.037),.52+i*.086)],
-                       [relief(.5+wing*.096,.505+i*.07),relief(.5+wing*(.23+i*.04),.583+i*.086)]],
-                      GOLD,.5,wing*s<0)
-        for scale,color,offset in [(1,GOLD,.009),(.8,NAVY,.014),(.5,GOLD,.02)]:
-            patch([[relief(.5+w*scale*u,.5+v*scale)+[0,0,s*offset] for u in np.linspace(-1,1,9)]
-                   for w,v in [(.001,-.247),(.115,-.075),(.12,.162)]],color,.8,s<0)
-
-
 def generate():
     models = []
     joints = {}
     for i,name in enumerate(NAMES):
         pedestal(BLUE)
         if name == "Bomba":
-            bomb()
+            bomba.build()
         elif name == "Bandeira":
-            flag()
+            bandeira.build()
         else:
             coat(i+1,COATS[i])
             head(i+1)
