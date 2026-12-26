@@ -38,7 +38,7 @@ def cord(points, radius, col, n=6):
     surface(rows,col)
 
 
-def officer_face(*, general=False):
+def officer_face(*, general=False, colonel=False):
     """Shared upper face, with a broader jaw and deeper sockets for the General."""
     # Tapered jaw, projected chin and recessed orbital sockets.
     levels = [(839,0,0,61),(841,23,32,59),(847,41,52,48),(857,54,65,38),
@@ -48,6 +48,9 @@ def officer_face(*, general=False):
     if general:
         levels[:6]=[(838,0,0,55),(840,34,40,53),(846,54,58,44),
                     (857,68,70,35),(869,74,77,27),(882,76,80,26)]
+    if colonel:
+        levels[:6]=[(836,0,0,61),(840,31,39,56),(848,47,54,49),
+                    (858,62,68,39),(870,70,75,29),(882,73,79,27)]
     rows=[]
     for y,w,d,c in levels:
         row=[]
@@ -63,8 +66,15 @@ def officer_face(*, general=False):
                 z-=exp(-((u-14)/22)**2-((y-867)/5)**2)*3
             row.append((x,y,z))
         rows.append(row)
-    surface(rows,lambda j,i: (SKIN if j>3 else 'b27b5b',1-.12*min(1,abs(sin(i*pi/24)))))
-    oval((0,956,-13),(94,87,96),ASH,20)
+    def complexion(j,i):
+        side=abs(sin(i*pi/24))
+        color=SKIN if j>3 else 'b27b5b'
+        if colonel and j<5+5*side**4:
+            color=('524038','655047','856150','a77658')[min(3,max(0,j-2-int(4*side**4)))]
+        return color,1-.12*min(1,side)
+    surface(rows,complexion)
+    oval((0,956,-13),(94,87,96),'392922' if colonel else ASH,20)
+    locks=('432e25','5c4133','38261f','694b39','372720') if colonel else (HAIR,ASH,'747579',HAIR,ASH)
     for s in (-1,1):
         def line(pts,r,c,n=6):
             cord([(x*s,y,z) for x,y,z in pts],r,c,n)
@@ -73,7 +83,7 @@ def officer_face(*, general=False):
         line([(88,898,27),(98,917,32),(96,932,29),(87,934,24)],[2,4,4,1],SKIN)
         for i in range(5):
             line([(79,967,58-i*13),(86+i,945,52-i*14),(85+i,919+i*3,44-i*14)],
-                 [8,7,1],(HAIR,ASH,'747579',HAIR,ASH)[i])
+                 [8,7,1],locks[i])
         # Almond eyes with inset irises, catchlights and folded lids.
         eye = len(mesh.vertices)
         oval((s*36,929,99),(21,9,7),SHADE,14)
@@ -94,7 +104,12 @@ def officer_face(*, general=False):
             normal/=np.linalg.norm(normal)
         line([(19,922,104),(34,918,105),(48,919,99),(60,924,90)],
              [.2,1.2,1.2,0],SHADE)
-        if general:
+        if colonel:
+            line([(8,942,114),(23,944,116),(47,952,104),(65,947,88)],
+                 [3,6,5,1],'37231c',8)
+            line([(11,945,115),(25,947,118),(48,954,104),(63,950,91)],
+                 [.2,2,2,0],'664531')
+        elif general:
             line([(9,942,114),(27,946,115),(49,947,104),(66,940,88)],
                  [3,6,5,.3],'433630',8)
             line([(12,943,117),(28,949,118),(50,950,105),(64,943,90)],

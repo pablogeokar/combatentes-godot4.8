@@ -4,6 +4,7 @@ import numpy as np
 import build_sentinel as mesh
 import marechal
 import general
+import coronel
 from build_sentinel import (patch, rings, stud, lathe, pedestal, boots, hood,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
@@ -51,6 +52,9 @@ def star(x,y,z,r,color=GOLD):
 
 
 def head(rank):
+    if rank==8:
+        coronel.portrait()
+        return
     if rank==9:
         general.portrait()
         return
@@ -112,11 +116,6 @@ def head(rank):
         if rank == 6:
             for x in [-.015,.015]:
                 rod((x,.989,.127),(x,1.044,.111),.007,WHITE)
-    elif rank == 8:
-        band(.974,.096,.10,.025,BLACK)
-        stud((-.026,1.007,0),(.148,.061,.118),NAVY,16)
-        block((.045,1.014,.103),.043,.046,.012,BLACK)
-        star(.045,1.014,.111,.021)
     elif rank != 1:
         color = COATS[rank-1]
         peaked = rank != 7
@@ -164,7 +163,7 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    if rank<9:
+    if rank<8:
         block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
@@ -181,6 +180,9 @@ def coat(rank,cloth):
         patch(rows,cloth,.34,True)
         patch(rows,LINING if rank!=10 else "713331",.35)
         patch([np.array(rows[0])-[0,.013,0],rows[0]],GOLD if rank==10 else IRON,.55,True)
+    if rank==8:
+        coronel.tunic()
+        return
     if rank==9:
         general.tunic()
         return
@@ -209,13 +211,13 @@ def coat(rank,cloth):
             gem(s*.095,.596,.128,.006)
         for i in range(3):
             gem(0,.657+.046*i,.113,.007,BRASS)
-    if rank in [2,3,6,8]:
+    if rank in [2,3,6]:
         for s in [-1,1]:
             block((s*.053,.703,.112),.065,.065,.013,cloth)
             block((s*.053,.729,.121),.071,.016,.009,MOSS if rank!=3 else HIDE)
             gem(s*.053,.724,.128,.005,BRASS)
             rod((s*.118,.777,.078),(s*.127,.806,-.08),.024,HIDE)
-    if rank in [1,6,8]:
+    if rank in [1,6]:
         for i in range(3):
             band(.817+i*.02,.116-i*.006,.111-i*.004,.024,BLACK if rank==1 else MOSS)
         rings([(.864,.106,.106),(.873,.085,.09),(.852,.063,.066)],NAVY if rank==1 else FIELD)
@@ -224,11 +226,6 @@ def coat(rank,cloth):
     if rank == 4:
         for y in [.646,.69,.734]:
             block((0,y,.127),.211,.039,.03,FIELD)
-    if rank==8:
-        block((.119,.741,.125),.07,.116,.048,DARK)
-        rod((.132,.786,.122),(.151,1.022,.127),.006,BLACK)
-        for y in [.723,.741,.759]:
-            block((.119,y,.153),.046,.005,.008,IRON)
 
 
 def arms(rank,cloth):
@@ -263,6 +260,9 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        if rank==8:
+            coronel.sleeve(s)
+            coronel.glove(s,elbow*1000,wrist*1000)
         if rank==9:
             general.glove(s,elbow*1000,wrist*1000)
         if rank==10:
@@ -273,6 +273,8 @@ def arms(rank,cloth):
             marechal.epaulette(s)
         elif rank==9:
             general.shoulder(s)
+        elif rank==8:
+            coronel.shoulder(s)
         elif rank>=5:
             block((s*.155,.821,0),.114,.016,.066,MOSS)
             for j in range(1+(rank-5)%3):
@@ -336,8 +338,9 @@ def arms(rank,cloth):
     elif rank==8:
         rod((-.189,.677,.196),(.213,.497,.196),.031,DARK,.023)
         rod((-.311,.729,.197),(-.18,.675,.196),.015,IRON)
-        rod((-.121,.658,.196),(.073,.571,.196),.036,IRON)
-        block((.014,.558,.196),.043,.107,.038,DARK)
+        rod((-.121,.658,.196),(.073,.571,.196),.036,"495047")
+        coronel.panel((14,558,215),43,107,38,DARK)
+        coronel.equipment()
         rod((-.126,.725,.196),(-.021,.678,.196),.019,DARK)
         block((-.072,.666,.196),.023,.064,.029,BLACK)
     elif rank==9:
