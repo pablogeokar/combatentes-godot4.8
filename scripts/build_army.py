@@ -5,6 +5,7 @@ import build_sentinel as mesh
 import marechal
 import general
 import coronel
+import major
 from build_sentinel import (patch, rings, stud, lathe, pedestal, boots, hood,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
@@ -52,6 +53,9 @@ def star(x,y,z,r,color=GOLD):
 
 
 def head(rank):
+    if rank==7:
+        major.portrait()
+        return
     if rank==8:
         coronel.portrait()
         return
@@ -93,7 +97,7 @@ def head(rank):
             rod((x*.62,.925,.109),(x*1.32,.923,.102),.002,"80553d")
         rod((0,.938,.104),(0,.901,.119),.007,skin,.014)
         rod((-.024,.881,.101),(.024,.881,.101),.0035,"64372a")
-        if rank in [4,7]:
+        if rank==4:
             for sign in [-1,1]:
                 rod((0,.894,.109),(sign*.04,.884,.096),.009,hair,.004)
     if rank in [2,3,4,6]:
@@ -118,13 +122,12 @@ def head(rank):
                 rod((x,.989,.127),(x,1.044,.111),.007,WHITE)
     elif rank != 1:
         color = COATS[rank-1]
-        peaked = rank != 7
-        rings([(.96,.093,.094),(.989,.103,.105),(1.036,.142 if peaked else .109,.132 if peaked else .11),
+        rings([(.96,.093,.094),(.989,.103,.105),(1.036,.142,.132),
                (1.054,.112,.103),(1.061,0,0)],color,count=20)
-        band(.976,.103,.106,.027,DARK if peaked else MOSS)
-        stud((0,.962,.088),(.105,.013,.081),BLACK if peaked else FIELD,16)
+        band(.976,.103,.106,.027,DARK)
+        stud((0,.962,.088),(.105,.013,.081),BLACK,16)
         band(.989,.106,.108,.011,GOLD if rank>=9 else HIDE)
-        star(0,1.017,.123 if peaked else .111,.024)
+        star(0,1.017,.123,.024)
     # A slight upward gaze for the oblique game camera.
     pitch = -.18 if rank != 1 else -.075
     yaw = {2:-.18,3:.1,4:.24,6:.2,7:-.26,8:.1,9:-.12}.get(rank,0)
@@ -163,7 +166,7 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    if rank<8:
+    if rank<7:
         block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
@@ -189,7 +192,10 @@ def coat(rank,cloth):
     if rank==10:
         marechal.tunic()
         return
-    if rank in [5,7]:
+    if rank==7:
+        major.tunic()
+        return
+    if rank==5:
         patch([[(-.001,.675,.124),(.001,.675,.124)],[(-.076,.827,.085),(.076,.827,.085)]],WHITE,.35)
         rod((0,.704,.124),(0,.823,.1),.009,DARK,.018)
         for s in [-1,1]:
@@ -200,9 +206,6 @@ def coat(rank,cloth):
             gem(s*.095,.718,.105,.006)
         for i,c in enumerate([RED,GOLD,BLUE,WHITE,RED][:max(2,rank-5)]):
             block((.056+i*.014,.765,.113),.013,.024,.015,c)
-        if rank>=7:
-            for x in [.066,.108]:
-                star(x,.724,.116,.019)
     else:
         for s in [-1,1]:
             rod((s*.122,.796,.069),(s*.091,.621,.086),.025,HIDE)
@@ -260,6 +263,8 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        if rank==7:
+            major.glove(s,elbow*1000,wrist*1000)
         if rank==8:
             coronel.sleeve(s)
             coronel.glove(s,elbow*1000,wrist*1000)
@@ -275,6 +280,8 @@ def arms(rank,cloth):
             general.shoulder(s)
         elif rank==8:
             coronel.shoulder(s)
+        elif rank==7:
+            major.shoulder(s)
         elif rank>=5:
             block((s*.155,.821,0),.114,.016,.066,MOSS)
             for j in range(1+(rank-5)%3):
@@ -333,8 +340,7 @@ def arms(rank,cloth):
         for y in [.852,.869,.886]:
             block((.179,y,.218),.047,.005,.007,IRON)
     elif rank==7:
-        rod((-.179,.553,.159),(.176,.589,.159),.032,WHITE)
-        rod((-.015,.57,.159),(.005,.572,.159),.033,RED)
+        major.dispatch()
     elif rank==8:
         rod((-.189,.677,.196),(.213,.497,.196),.031,DARK,.023)
         rod((-.311,.729,.197),(-.18,.675,.196),.015,IRON)
