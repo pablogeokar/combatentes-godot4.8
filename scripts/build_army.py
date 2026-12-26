@@ -2,6 +2,7 @@
 from math import pi, sin, cos
 import numpy as np
 import build_sentinel as mesh
+import marechal
 from build_sentinel import (patch, rings, stud, lathe, pedestal, boots, hood,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
@@ -49,6 +50,9 @@ def star(x,y,z,r,color=GOLD):
 
 
 def head(rank):
+    if rank==10:
+        marechal.portrait()
+        return
     start = len(mesh.vertices)
     skin = ["ae704f","c38965","bd8460","a4714b","c68b63","af7655",
             "ae7250","aa7855","b38766","b38869"][rank-1]
@@ -81,7 +85,7 @@ def head(rank):
             rod((x*.62,.925,.109),(x*1.32,.923,.102),.002,"80553d")
         rod((0,.938,.104),(0,.901,.119),.007,skin,.014)
         rod((-.024,.881,.101),(.024,.881,.101),.0035,"64372a")
-        if rank in [4,7,10]:
+        if rank in [4,7]:
             for sign in [-1,1]:
                 rod((0,.894,.109),(sign*.04,.884,.096),.009,hair,.004)
     if rank in [2,3,4,6]:
@@ -118,9 +122,6 @@ def head(rank):
         stud((0,.962,.088),(.105,.013,.081),BLACK if peaked else FIELD,16)
         band(.989,.106,.108,.011,GOLD if rank>=9 else HIDE)
         star(0,1.017,.123 if peaked else .111,.024)
-        if rank==10:
-            for i in range(-4,5):
-                gem(i*.018,.965,.165-.068*(i/4)**2,.005)
     # A slight upward gaze for the oblique game camera.
     pitch = -.18 if rank != 1 else -.075
     yaw = {2:-.18,3:.1,4:.24,6:.2,7:-.26,8:.1,9:-.12}.get(rank,0)
@@ -159,7 +160,8 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    block((0,.602,.118),.055,.039,.012,BRASS)
+    if rank!=10:
+        block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
         # Wind-swept pleats and edging of the short mantle or officer's cloak.
@@ -175,7 +177,10 @@ def coat(rank,cloth):
         patch(rows,cloth,.34,True)
         patch(rows,LINING if rank!=10 else "713331",.35)
         patch([np.array(rows[0])-[0,.013,0],rows[0]],GOLD if rank==10 else IRON,.55,True)
-    if rank in [5,7,9,10]:
+    if rank==10:
+        marechal.tunic()
+        return
+    if rank in [5,7,9]:
         patch([[(-.001,.675,.124),(.001,.675,.124)],[(-.076,.827,.085),(.076,.827,.085)]],WHITE,.35)
         rod((0,.704,.124),(0,.823,.1),.009,DARK,.018)
         for s in [-1,1]:
@@ -189,8 +194,6 @@ def coat(rank,cloth):
         if rank>=7:
             for x in [.066,.108]:
                 star(x,.724,.116,.019)
-        if rank==10:
-            rod((-.15,.795,.091),(.12,.586,.103),.023,RED)
     else:
         for s in [-1,1]:
             rod((s*.122,.796,.069),(s*.091,.621,.086),.025,HIDE)
@@ -253,12 +256,12 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        if rank==10:
+            marechal.glove(s)
+            marechal.cuff(elbow*1000,wrist*1000)
         mark(s)
         if rank==10:
-            stud((s*.173,.813,0),(.084,.027,.082),GOLD,12)
-            for a in np.linspace(-1.8,1.8,10):
-                x,z = s*(.173+.073*cos(a)),.076*sin(a)
-                rod((x,.808,z),(x,.732,z),.009,BRASS,.007,5)
+            marechal.epaulette(s)
         elif rank>=5:
             block((s*.155,.821,0),.114,.016,.066,BRASS if rank>=9 else MOSS)
             for j in range(1+(rank-5)%3):
@@ -302,9 +305,13 @@ def arms(rank,cloth):
         rod((x,.49,.14),(x,.637,.14),.016,HIDE)
         rod((x-.067,.639,.14),(x+.067,.639,.14),.012,GOLD)
         rod((x,.643,.14),(x+.053,1.042,.11),.021,GREY,.003,4)
+        if rank==10:
+            marechal.regalia()
         mark(1)
         if rank==10:
             rod((-.174,.691,.195),(-.174,.871,.195),.02,NAVY)
+            for y in [763,798,833]:
+                marechal.insignia(-174,y,215,12)
             for h in [.69,.721,.854,.873]:
                 rod((-.174,h,.195),(-.174,h+.011,.195),.023,GOLD)
     elif rank==6:
