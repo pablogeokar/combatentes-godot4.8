@@ -20,11 +20,9 @@ mouse_filter = 2
 
 [node name="Stage" type="SubViewport" parent="Map"]
 own_world_3d = true
-size = Vector2i(1024, 1024)
+size = Vector2i(1280, 1280)
 msaa_3d = 1
 
 [node name="Scene" parent="Map/Stage" instance=ExtResource("2")]
 
-
-[node name="Units" type="Control" parent="."]
-mouse_filter = 2
+[node name="Units" type="Node3D" parent="Map/Stage/Scene"]

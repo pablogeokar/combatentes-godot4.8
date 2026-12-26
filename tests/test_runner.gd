@@ -55,7 +55,8 @@ func rules() -> void:
 	check(b.check_game_over() == BoardLogic.DRAW, "bloqueio simultâneo")
 
 func mouse(cell: Vector2i, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
-	press_at(Vector2(83, 83) + Vector2(cell) * 70.4, button)
+	var board := root.get_node("Main/Board2D") as Control
+	press_at(board.position + board.cell_screen(cell), button)
 
 func press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
@@ -148,9 +149,9 @@ func strategy() -> void:
 
 func check_duel_layers(main: Node, game: Node) -> void:
 	var board := main.get_node("Board2D") as Control
-	var attacker: PieceView = board.views[game.selected]
+	var attacker: MeshInstance3D = board.views[game.selected]
 	var overlay := main.get_node("DuelOverlay") as Control
-	check(overlay.visible and overlay.is_greater_than(board) and attacker.z_index <= overlay.z_index,
+	check(overlay.visible and overlay.is_greater_than(board) and attacker.get_viewport() == board.stage,
 		"duelo acima da ficha atacante")
 
 func concealment(main: Node, game: Node) -> void:
@@ -172,11 +173,9 @@ func concealment(main: Node, game: Node) -> void:
 	await game.changed
 	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
 	check("General" not in game.history[0], "diário sem patente")
-	var hidden := false
-	for view in main.get_node("Board2D/Units").get_children():
-		if view.data == red:
-			hidden = view.get_node("Fog").visible and not view.get_node("Badge").visible and not view.get_node("Portrait").visible
-	check(hidden, "ficha oculta depois do duelo")
+	var board := main.get_node("Board2D")
+	var survivor: MeshInstance3D = board.views[dest]
+	check(survivor.mesh == board.models.model(PieceData.new(P.FLAG, RED)), "sentinela oculta depois do duelo")
 	mouse(dest, MOUSE_BUTTON_RIGHT)
 	check(red.suspicion == 1, "pode marcar sobrevivente")
 	game.reset()
@@ -184,6 +183,14 @@ func concealment(main: Node, game: Node) -> void:
 func check_board_projection(board: Control) -> void:
 	var stage: SubViewport = board.get_node("Map/Stage")
 	var camera := stage.get_camera_3d()
+	check(camera.projection == Camera3D.PROJECTION_PERSPECTIVE and camera.rotation_degrees.x > -80, "câmera inclinada")
+	var unique := {}
+	for kind in range(1, 13):
+		var mesh: ArrayMesh = board.models.model(PieceData.new(kind, BLUE))
+		unique[mesh] = true
+		check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 0.6, "miniatura %d" % kind)
+		check(board.models.model(PieceData.new(kind, RED)) == board.models.model(PieceData.new(P.SPY, RED)), "patente adversária oculta")
+	check(unique.size() == 12, "doze modelos distintos")
 	var model := stage.get_node("Scene/Board")
 	var rules := BoardLogic.new()
 	for x in 10:
@@ -191,7 +198,10 @@ func check_board_projection(board: Control) -> void:
 			var cell := Vector2i(x, z)
 			var center: Vector3 = model.cell_center(cell)
 			var screen := camera.unproject_position(center) * board.size / Vector2(stage.size)
-			check(screen.distance_to(board.rect(cell).get_center()) < 0.1, "projeção 3D %s" % cell)
+			check(board.cell_at(screen) == cell and Rect2(Vector2.ZERO, board.size).has_point(screen), "projeção 3D %s" % cell)
+			if board.views.has(cell):
+				var top := camera.unproject_position(center + Vector3.UP * 0.72) * board.size / Vector2(stage.size)
+				check(board.cell_at(top) == cell, "seleção acima da base %s" % cell)
 			var flooded := false
 			for lake in [model.get_node("LeftLake"), model.get_node("RightLake")]:
 				var bounds: AABB = lake.get_aabb()
@@ -234,7 +244,7 @@ func run() -> void:
 	mouse(a)
 	mouse(Vector2i(0, 5))
 	check(game.phase == game.Phase.MOVING and b.grid.has(a), "aguarda deslocamento")
-	var moving: PieceView = main.get_node("Board2D").views[a]
+	var moving: MeshInstance3D = main.get_node("Board2D").views[a]
 	var initial := moving.position
 	mouse(Vector2i(9, 9))
 	await create_timer(0.4).timeout
@@ -242,7 +252,7 @@ func run() -> void:
 	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
 	check(main.get_node("HUD").get_global_position() == main.get_global_position() + Vector2(808, 20), "HUD fixo")
-	check(moving.position.y < initial.y and moving.position.y > initial.y - 70, "posição intermediária")
+	check(moving.position.z < initial.z and moving.position.z > initial.z - 1 and moving.position.y > 0, "posição intermediária")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
 	check(game.turn == RED, "turno da IA")
