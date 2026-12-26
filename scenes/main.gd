@@ -160,7 +160,7 @@ func _ready() -> void:
 		option.pressed.connect(_set_level.bind(i))
 		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
-	label("Arraste para girar e inclinar. R restaura a câmera.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
+	label("Arraste para girar. Zoom com roda ou pinça. R restaura.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
 	legend = label("●   Movimento      ■   Ataque em vermelho\nPatentes iguais eliminam ambas as peças.", 0, 628, 444, 16, MUTED)
 	shuffle = button("Auto-Posicionar", 636, false)
 	shuffle.pressed.connect(GameManager.shuffle_blue)
@@ -183,6 +183,14 @@ func _ready() -> void:
 	else:
 		GameManager.reset()
 	_layout()
+	if OS.has_feature("web"):
+		var loading := JavaScriptBridge.get_interface("combatentesLoading")
+		if loading:
+			# The board's SubViewport must render before its texture reaches the canvas.
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			loading.ready()
+
 func _layout() -> void:
 	var window_size := Vector2(get_window().size)
 	var area := get_viewport_rect()

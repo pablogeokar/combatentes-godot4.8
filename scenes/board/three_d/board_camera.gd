@@ -11,6 +11,9 @@ var canvas: Control
 var transition: Tween
 var focus := Vector3.ZERO
 var amount := 0.0
+var zoom := 1.0
+var zoom_center := Vector3.ZERO
+var focus_zoom := 1.0
 var overview := Vector3.ZERO
 var targets: Array[Vector3] = []
 var slope := Vector2.ONE
@@ -34,9 +37,42 @@ func save() -> void:
 
 func reset() -> void:
 	angles = DEFAULT
+	zoom = 1.0
+	zoom_center = Vector3.ZERO
 	stop()
 	orbit(Vector2.ZERO)
 	save()
+
+func zoom_at(factor: float, point: Vector2) -> void:
+	if factor <= 0 or is_equal_approx(factor, 1.0):
+		return
+	# Manual input takes over from the automatic selection tween.
+	if transition:
+		transition.kill()
+	if amount > 0:
+		if focus_zoom > 1.0 or (factor > 1 and amount >= 1.0):
+			focus_zoom = clampf(focus_zoom * factor, 1.0, 2.0)
+			_apply(amount)
+		else:
+			if amount >= 1.0 and zoom > 1.0:
+				# Zooming out of a selection must lead to the full board.
+				zoom = 1.0
+				zoom_center = Vector3.ZERO
+				orbit(Vector2.ZERO)
+			_apply(clampf(amount + log(factor), 0.0, 1.0))
+		return
+	var previous := zoom
+	zoom = clampf(zoom * factor, 1.0, 3.0)
+	# Move toward the point under the cursor, keeping it on the same ray.
+	if zoom > previous:
+		var pixel := point * Vector2(camera.get_viewport().size) / canvas.size
+		var ray := camera.project_ray_normal(pixel)
+		var hit := camera.position - ray * camera.position.y / ray.y
+		var edge := Vector3(5, 0, 5)
+		zoom_center = zoom_center.lerp(hit.clamp(-edge, edge), (zoom - previous) / (zoom - 1.0))
+	elif zoom == 1.0:
+		zoom_center = Vector3.ZERO
+	orbit(Vector2.ZERO)
 
 func orbit(delta: Vector2) -> void:
 	angles.x = wrapf(angles.x - delta.x * 0.32, -180, 180)
@@ -58,15 +94,20 @@ func orbit(delta: Vector2) -> void:
 				low = low.min(Vector2(p.x, p.y) - reach)
 	var midpoint := (high + low) * 0.5
 	var distances := (high - low) / (2 * slope)
-	overview = Vector3(midpoint.x, midpoint.y, maxf(distances.x, distances.y))
+	var full := Vector3(midpoint.x, midpoint.y, maxf(distances.x, distances.y))
+	overview = full.lerp(inverse * zoom_center, 1.0 - 1.0 / zoom)
 	_apply(amount)
 
 func _apply(weight: float) -> void:
 	amount = weight
+	if is_zero_approx(weight):
+		focus_zoom = 1.0
 	var yaw := angles.x - 17 * weight
 	var pitch := lerpf(angles.y, maxf(41, angles.y - 17), weight)
 	camera.rotation_degrees = Vector3(-pitch, yaw, 0)
 	var close := _focus_position()
+	if focus_zoom > 1.0:
+		close = (focus + Vector3.UP * 0.38).lerp(close, 1.0 / focus_zoom)
 	camera.position = (camera.basis * overview).lerp(close, weight)
 	canvas.queue_redraw()
 

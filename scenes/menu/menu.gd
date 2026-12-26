@@ -150,11 +150,37 @@ func _ready() -> void:
 		_show("home")
 		_say("Sua conta entrou em outro dispositivo.")
 	)
-	GameManager.online_match_found.connect(func() -> void: get_tree().change_scene_to_file(MAIN))
+	GameManager.online_match_found.connect(_open_board)
 	_show("lobby" if GameManager.online or (Network.wants_connection and Network.has_session()) else "home")
 	if screens["lobby"].visible:
 		Network.open_socket()
 		_refresh_lobby()
+	if OS.has_feature("web"):
+		var loading := JavaScriptBridge.get_interface("combatentesLoading")
+		if loading:
+			await RenderingServer.frame_post_draw
+			if not opening_board:
+				loading.ready()
+
+var opening_board := false
+
+func _open_board() -> void:
+	if opening_board:
+		return
+	opening_board = true
+	var loading := JavaScriptBridge.get_interface("combatentesLoading") if OS.has_feature("web") else null
+	if loading:
+		loading.board()
+		# Let the browser paint the overlay before loading the 3D resources.
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+	if get_tree().change_scene_to_file(MAIN) != OK:
+		opening_board = false
+		if loading:
+			loading.fail()
+		else:
+			_say("Não foi possível abrir o tabuleiro.")
+
 func _layout() -> void:
 	var area := Rect2(Vector2.ZERO, size)
 	if OS.has_feature("mobile"):
@@ -202,7 +228,7 @@ func _build_home() -> void:
 	var offline := _button("Jogar contra a IA", true)
 	offline.pressed.connect(func() -> void:
 		GameManager.online = false
-		get_tree().change_scene_to_file(MAIN)
+		_open_board()
 	)
 	home.add_child(offline)
 	var online := _button("Jogar online")
