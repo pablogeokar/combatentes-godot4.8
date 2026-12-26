@@ -92,8 +92,19 @@ func run() -> void:
 	check(await until(func() -> bool: return game.phase == game.Phase.PLAY and game.ply == 2), "lance do rival aplicado")
 	check(game.turn == game.BLUE and game.board.grid.has(Vector2i(9, 1)) and not game.board.grid.has(Vector2i(9, 0)), "rival avançou")
 	check(game.board.grid[Vector2i(9, 1)].team == PieceData.Team.RED, "continua oculto")
+	# Two quiet moves should restore the full board after the rival's reply.
+	var board_view := main.get_node("Board2D")
+	var overview: Transform3D = board_view.camera.transform
+	game.click(foe, false)
+	game.click(major, false)
+	game._on_message(move_event("blue", foe, major, 7, null))
+	check(await until(func() -> bool: return game.ply == 3), "avanço local sem batalha")
+	check(board_view.rig.amount > 0.95, "foco mantido até a resposta online")
+	game._on_message(move_event("red", Vector2i(9, 1), Vector2i(9, 2), 2, null))
+	check(await until(func() -> bool: return game.ply == 4), "resposta online sem batalha")
+	check(game.turn == game.BLUE and board_view.camera.transform.is_equal_approx(overview), "visão geral após resposta online")
 	# Fim de jogo: o estado final revela todas as peças.
-	game._on_message(state("blue", "finished", "blue", 3, {
+	game._on_message(state("blue", "finished", "blue", 5, {
 		foe: cell(1, "blue", 7), Vector2i(9, 9): cell(2, "blue", 12),
 		Vector2i(9, 1): cell(42, "red", 12), Vector2i(0, 0): cell(43, "red", 5),
 	}, {"winner": "blue", "reason": "flag"}))

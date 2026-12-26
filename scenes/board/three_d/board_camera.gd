@@ -12,6 +12,8 @@ var transition: Tween
 var focus := Vector3.ZERO
 var amount := 0.0
 var overview := Vector3.ZERO
+var targets: Array[Vector3] = []
+var slope := Vector2.ONE
 
 func _init(view: Camera3D, board: Control) -> void:
 	camera = view
@@ -44,7 +46,7 @@ func orbit(delta: Vector2) -> void:
 	var aspect := canvas.size.x / canvas.size.y
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT if aspect >= 1 else Camera3D.KEEP_WIDTH
 	camera.fov = 23.0
-	var slope := Vector2(maxf(aspect, 1), maxf(1 / aspect, 1)) * tan(deg_to_rad(camera.fov * 0.5)) * 0.96
+	slope = Vector2(maxf(aspect, 1), maxf(1 / aspect, 1)) * tan(deg_to_rad(camera.fov * 0.5)) * 0.96
 	var high := Vector2.ZERO
 	var low := Vector2.ZERO
 	for extent: Vector3 in [Vector3(5.4, -0.65, 5.4), Vector3(5, 1.0, 5)]:
@@ -62,24 +64,50 @@ func orbit(delta: Vector2) -> void:
 func _apply(weight: float) -> void:
 	amount = weight
 	var yaw := angles.x - 17 * weight
-	var pitch := lerpf(angles.y, 41, weight)
+	var pitch := lerpf(angles.y, maxf(41, angles.y - 17), weight)
 	camera.rotation_degrees = Vector3(-pitch, yaw, 0)
-	var close := focus + Vector3.UP * 0.38 + camera.basis.z * 11.5
+	var close := _focus_position()
 	camera.position = (camera.basis * overview).lerp(close, weight)
 	canvas.queue_redraw()
 
-func inspect(point: Vector3) -> void:
+# Keep the selected piece centered unless a distant legal destination needs space.
+func _focus_position() -> Vector3:
+	var anchor := focus + Vector3.UP * 0.38
+	var distance := 11.5
+	if targets.is_empty():
+		return anchor + camera.basis.z * distance
+	var inverse := camera.basis.transposed()
+	var high := Vector2.ONE * 0.6
+	var low := -high
+	for point in targets:
+		var p := inverse * (point - anchor)
+		var reach := slope * p.z + Vector2.ONE * 0.6
+		high = high.max(Vector2(p.x, p.y) + reach)
+		low = low.min(Vector2(p.x, p.y) - reach)
+	var required := (high - low) / (2 * slope)
+	distance = maxf(distance, maxf(required.x, required.y))
+	var offset := Vector2.ZERO.clamp(high - slope * distance, low + slope * distance)
+	return anchor + camera.basis * Vector3(offset.x, offset.y, distance)
+
+func inspect(point: Vector3, destinations: Array[Vector3]) -> void:
 	if transition:
 		transition.kill()
-	var start := focus
-	var initial := amount
 	transition = camera.create_tween().set_trans(Tween.TRANS_SINE)
-	var approach := func(t: float) -> void:
-		focus = start.lerp(point, t) if initial > 0 else point
-		_apply(lerpf(initial, 1.0, t))
-	transition.tween_method(approach, 0.0, 1.0, 0.42)
-	transition.tween_interval(0.36)
-	transition.tween_method(_apply, 1.0, 0.0, 0.56)
+	if amount > 0:
+		transition.tween_method(_apply, amount, 0.0, 0.23)
+	transition.tween_callback(func() -> void:
+		focus = point
+		targets = destinations
+	)
+	transition.tween_method(_apply, 0.0, 1.0, 0.42)
+
+func begin_tracking() -> void:
+	if transition:
+		transition.kill()
+
+func track(point: Vector3, weight: float) -> void:
+	focus = point
+	_apply(weight)
 
 func release_focus() -> void:
 	if transition:

@@ -59,6 +59,7 @@ func run() -> void:
 					var square := Vector2i(x, y)
 					var pixel: Vector2 = board.cell_screen(square)
 					check(Rect2(Vector2.ZERO, board.size).has_point(pixel) and board.cell_at(pixel) == square, "projeção %s %s" % [rig.angles, square])
+	game.start()
 	var home: Transform3D = board.camera.transform
 	game.click(cell, false)
 	await create_timer(0.55).timeout
@@ -66,14 +67,42 @@ func run() -> void:
 	check(not board.camera.basis.is_equal_approx(home.basis), "perspectiva")
 	check(board.cell_screen(cell).distance_to(board.size / 2) < 65, "peça em foco")
 	await create_timer(0.95).timeout
-	check(board.camera.transform.is_equal_approx(home) and game.selected == cell, "volta ao ângulo manual")
+	check(is_equal_approx(rig.amount, 1.0) and game.selected == cell, "mantém foco sem temporizador")
+	var other := Vector2i(4, 7)
+	game.click(other, false)
+	await create_timer(0.24).timeout
+	check(rig.amount < 0.08, "visão geral ao trocar de peça")
+	await create_timer(0.5).timeout
+	check(rig.amount > 0.99 and board.cell_screen(other).distance_to(board.size / 2) < 65, "foco na nova peça")
+	game.click(other, false)
+	await create_timer(0.32).timeout
+	check(board.camera.transform.is_equal_approx(home), "volta ao ângulo manual ao desmarcar")
 	board.follow_moves = false
-	game.click(cell, false)
 	game.click(cell, false)
 	await create_timer(0.15).timeout
 	check(board.camera.transform.is_equal_approx(home), "modo fixo")
 	rig.reset()
 	check(rig.angles == initial, "restaurar ângulo inicial")
+	board.follow_moves = true
+	game.board.grid.clear()
+	var scout := Vector2i(0, 9)
+	var rival := Vector2i(0, 0)
+	game.board.grid[scout] = PieceData.new(PieceData.PieceType.SCOUT)
+	game.board.grid[rival] = PieceData.new(PieceData.PieceType.FLAG, PieceData.Team.RED)
+	game.click(scout, false)
+	await create_timer(0.55).timeout
+	for delta in [Vector2.ZERO, Vector2(280, 50), Vector2(-470, -100)]:
+		rig.orbit(delta)
+		check(rig.amount > 0.99, "rotação mantém o foco")
+		for target in board.moves:
+			var pixel: Vector2 = board.cell_screen(target)
+			check(Rect2(Vector2.ZERO, board.size).has_point(pixel) and board.cell_at(pixel) == target, "destino do soldado %s" % target)
+	var current: Vector2 = rig.angles
+	game.click(rival, false)
+	await create_timer(0.5).timeout
+	check(rig.amount > 0.99 and game.phase == game.Phase.MOVING, "aproximação até a batalha")
+	await game.duel_started
+	check(is_zero_approx(rig.amount) and rig.angles == current, "duelo restaura a visão geral escolhida")
 	DirAccess.remove_absolute(rig.settings_path)
 	main.queue_free()
 	await create_timer(0.25).timeout

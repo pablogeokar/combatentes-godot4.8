@@ -43,6 +43,7 @@ func _ready() -> void:
 	$Map.texture = stage.get_texture()
 	GameManager.changed.connect(refresh)
 	GameManager.movement_started.connect(_animate)
+	GameManager.duel_started.connect(func(_a, _b, _result): rig.stop())
 	mouse_exited.connect(_hover.bind(GameManager.NONE))
 
 func fit_view(bounds: Vector2) -> void:
@@ -89,7 +90,6 @@ func _drag(point: Vector2) -> void:
 		if delta.length() < (6.0 if finger == MOUSE else 15.0):
 			return
 		dragging = true
-		rig.release_focus()
 		_hover(GameManager.NONE)
 	press_point = point
 	rig.orbit(delta)
@@ -157,7 +157,8 @@ func cell_at(point: Vector2) -> Vector2i:
 	return cell
 
 func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
-	rig.release_focus()
+	if swapping:
+		rig.release_focus()
 	halo.visible = false
 	cancel_touch()
 	moves.clear()
@@ -169,7 +170,7 @@ func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
 		# Leave part of the defender visible until the duel takes over.
 		end = end.move_toward(Board.cell_center(from), 0.72)
 	motion = create_tween().set_parallel(true)
-	_slide(views[from], end, duration, swapping)
+	_slide(views[from], end, duration, swapping, attack)
 	if swapping:
 		_slide(views[to], Board.cell_center(from), duration, true)
 	motion.chain().tween_callback(GameManager.movement_finished)
@@ -183,18 +184,35 @@ func _frame_piece(focus: Vector2, amount: float) -> void:
 	$Map.scale = Vector2.ONE * zoom
 	queue_redraw()
 
-func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool) -> void:
+func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, attack := false) -> void:
 	var start := view.position
 	var side := (end - start).normalized().cross(Vector3.UP) * 0.45 if curved else Vector3.ZERO
 	var follow := follow_moves and not curved
 	var ramp := CAMERA_TIME if follow else 0.0
 	var total := duration + 2.0 * ramp
+	var tracking := follow and (selection == GameManager.selected or rig.amount > 0)
+	var original := rig.focus
+	var initial := rig.amount
+	var local_turn := GameManager.turn == GameManager.BLUE
+	if tracking:
+		rig.begin_tracking()
+		if initial == 0 or not local_turn:
+			rig.targets.clear()
 	var update := func(elapsed: float) -> void:
 		var t := smoothstep(ramp * 0.65, total - ramp * 0.65, elapsed)
 		var lift := sin(PI * t)
 		view.position = start.lerp(end, t) + (side + Vector3.UP * 0.29) * lift
 		queue_redraw()
-		if follow:
+		if tracking and follow_moves:
+			var enter := smoothstep(0.0, ramp, elapsed)
+			var finish := smoothstep(total - ramp, total, elapsed)
+			var point := view.position if local_turn else original.lerp(view.position, enter)
+			var weight := lerpf(initial, 1.0, enter)
+			# Finish the opponent’s move in the player’s chosen overview.
+			if attack or not local_turn:
+				weight *= 1.0 - finish
+			rig.track(point, weight)
+		elif follow and follow_moves:
 			var amount := smoothstep(0.0, ramp, minf(elapsed, total - elapsed))
 			_frame_piece(_project(view.position), amount)
 	motion.tween_method(update, 0.0, total, total)
@@ -208,19 +226,29 @@ func refresh() -> void:
 		last_phase = game.phase
 		rig.stop()
 		cancel_touch()
+	# An online state update can hand back the turn without a move animation.
+	if game.phase == game.Phase.PLAY and game.turn == game.BLUE and game.selected == game.NONE and selection == game.NONE and rig.amount > 0:
+		rig.release_focus()
 	halo.visible = game.selected != game.NONE
 	if halo.visible:
 		halo.position = Board.cell_center(game.selected) + Vector3.UP * 0.05
+	moves.clear()
+	if game.phase == game.Phase.PLAY:
+		moves = game.board.get_valid_moves(game.selected)
 	if selection != game.selected:
 		selection = game.selected
 		_hover(game.NONE)
 		if follow_moves and selection != game.NONE and game.turn == game.BLUE and game.phase in [game.Phase.SETUP, game.Phase.PLAY]:
-			rig.inspect(Board.cell_center(selection))
-		else:
+			var destinations: Array[Vector3] = []
+			for cell in moves:
+				destinations.append(Board.cell_center(cell))
+			if game.phase == game.Phase.SETUP:
+				for cell in game.board.grid:
+					if game.board.grid[cell].team == game.BLUE:
+						destinations.append(Board.cell_center(cell))
+			rig.inspect(Board.cell_center(selection), destinations)
+		elif game.turn == game.BLUE or game.phase != game.Phase.PLAY:
 			rig.release_focus()
-	moves.clear()
-	if game.phase == game.Phase.PLAY:
-		moves = game.board.get_valid_moves(game.selected)
 	for cell in views.keys():
 		if not game.board.grid.has(cell):
 			views[cell].queue_free()
@@ -261,8 +289,6 @@ func _badge(center: Vector2, value: String, enemy: bool) -> void:
 func _draw() -> void:
 	draw_set_transform($Map.position, 0.0, $Map.scale)
 	var game := GameManager
-	if rig.amount > 0.55:
-		return
 	if game.phase == game.Phase.MOVING:
 		_outline(game.target, GOLD, 3)
 	for cell in moves:

@@ -244,6 +244,9 @@ func run() -> void:
 	b.grid[Vector2i(0, 4)] = PieceData.new(P.FLAG, RED)
 	b.grid[Vector2i(9, 0)] = PieceData.new(P.SPY, RED)
 	game.start()
+	var board_view := main.get_node("Board2D")
+	board_view.rig.orbit(Vector2(55, 24))
+	var overview: Transform3D = board_view.camera.transform
 	mouse(a)
 	mouse(Vector2i(0, 5))
 	check(game.phase == game.Phase.MOVING and b.grid.has(a), "aguarda deslocamento")
@@ -252,7 +255,8 @@ func run() -> void:
 	mouse(Vector2i(9, 9))
 	await create_timer(0.4).timeout
 	var map := main.get_node("Board2D/Map") as TextureRect
-	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
+	var rig = main.get_node("Board2D").rig
+	check(rig.amount > 0.95 and rig.focus.is_equal_approx(moving.position), "foco durante deslocamento")
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
 	check(not main.get_node("HUD").visible and main.match_bar.visible, "barra de partida sem painel lateral")
 	check(main.match_bar.get_global_rect().end.y <= main.get_node("Board2D").get_global_rect().position.y + 1, "barra acima do tabuleiro")
@@ -260,13 +264,14 @@ func run() -> void:
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
 	check(game.turn == RED, "turno da IA")
-	check(map.scale == Vector2.ONE and map.position == Vector2.ZERO, "visão geral após movimento")
+	check(rig.amount > 0.95 and map.scale == Vector2.ONE, "movimento sem batalha mantém foco")
 	await game.movement_started
 	check(game.phase == game.Phase.MOVING and game.turn == RED, "animação da IA")
 	await create_timer(0.4).timeout
-	check(map.scale.x > 1.3, "acompanhamento da IA")
+	check(rig.amount > 0.95 and rig.focus.z < 0, "acompanhamento da IA")
 	await game.changed
 	check(game.turn == BLUE and game.ply == 2, "resposta da IA")
+	check(is_zero_approx(rig.amount) and board_view.camera.transform.is_equal_approx(overview), "visão geral no início do próximo turno")
 	press_at(main.match_bar.follow.get_global_rect().get_center() - main.global_position)
 	check(not main.get_node("Board2D").follow_moves, "controle de câmera")
 	mouse(Vector2i(0, 5))
