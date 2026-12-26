@@ -38,7 +38,7 @@ def cord(points, radius, col, n=6):
     surface(rows,col)
 
 
-def officer_face(*, general=False, colonel=False, major=False, skin=SKIN):
+def officer_face(*, general=False, colonel=False, major=False, youthful=False, skin=SKIN):
     """Shared upper face, with a broader jaw and deeper sockets for the General."""
     # Tapered jaw, projected chin and recessed orbital sockets.
     levels = [(839,0,0,61),(841,23,32,59),(847,41,52,48),(857,54,65,38),
@@ -73,7 +73,7 @@ def officer_face(*, general=False, colonel=False, major=False, skin=SKIN):
             color=('524038','655047','856150','a77658')[min(3,max(0,j-2-int(4*side**4)))]
         return color,1-.12*min(1,side)
     surface(rows,complexion)
-    dark_hair=colonel or major
+    dark_hair=colonel or major or youthful
     oval((0,956,-13),(94,87,96),'392922' if dark_hair else ASH,20)
     locks=('432e25','5c4133','38261f','694b39','372720') if dark_hair else (HAIR,ASH,'747579',HAIR,ASH)
     for s in (-1,1):
@@ -103,6 +103,11 @@ def officer_face(*, general=False, colonel=False, major=False, skin=SKIN):
             normal=mesh.normals[k]
             normal[0]+=.38*s*normal[2]
             normal/=np.linalg.norm(normal)
+        if youthful:
+            line([(10,943,114),(25,946,115),(44,949,106),(57,947,96),(67,943,86)],
+                 [2,4.8,4.5,3,.3],'43281c',8)
+            line([(13,945,116),(32,950,112),(55,949,98)],[.4,1.8,0],'79533a')
+            continue
         line([(19,922,104),(34,918,105),(48,919,99),(60,924,90)],
              [.2,1.2,1.2,0],SHADE)
         if major:

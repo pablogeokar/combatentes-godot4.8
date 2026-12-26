@@ -37,7 +37,7 @@ def portrait():
         mesh.normals[i]=rot@mesh.normals[i]
 
 
-def helmet():
+def helmet(cover=None):
     # Low rear skirt and a raised brow over the eyes.
     levels=[(949,96,103),(950,126,139),(958,127,140),(970,119,131),
             (997,115,124),(1028,105,114),(1052,89,96),(1072,64,70),
@@ -45,8 +45,11 @@ def helmet():
     def shell(t,j,offset=0):
         y,w,d=levels[j]
         return ((w+offset)*sin(t),y+max(0,1-j/6)*16*cos(t),3+(d+offset)*cos(t))
-    surface([[shell(t,j) for t in np.linspace(0,2*pi,49)] for j in range(len(levels))],
-            lambda j,i: (DARK if j<3 else OLIVE,1))
+    if cover:
+        cover(shell)
+    else:
+        surface([[shell(t,j) for t in np.linspace(0,2*pi,49)] for j in range(len(levels))],
+                lambda j,i: (DARK if j<3 else OLIVE,1))
     for j,c in [(1,BLACK),(2,'777750')]:
         cord([shell(t,j) for t in np.linspace(0,2*pi,49)],2,c)
     for t in np.linspace(pi/4,7*pi/4,7):
@@ -54,10 +57,11 @@ def helmet():
     arc=np.linspace(.36,2*pi-.36,40)
     surface([[shell(t,j,2) for t in arc] for j in (3,4)],DARK)
     for s in (-1,1):
-        # Paired ivory bars on the curved shell.
-        for w,c,d in [(8,DARK,2),(5,IVORY,4)]:
-            surface([[(s*15+k,y,z+d) for k in (-w,w)] for y,z in
-                     [(983,133),(1005,127),(1035,117),(1040,114)]],c)
+        if not cover:
+            # Paired ivory bars on the curved shell.
+            for w,c,d in [(8,DARK,2),(5,IVORY,4)]:
+                surface([[(s*15+k,y,z+d) for k in (-w,w)] for y,z in
+                         [(983,133),(1005,127),(1035,117),(1040,114)]],c)
         for a in (.63,1.15,1.9,2.5):
             cord([shell(s*a,j,4) for j in (3,4)],4,SAGE)
         oval((s*111,984,47),(7,8,7),BRONZE,8)

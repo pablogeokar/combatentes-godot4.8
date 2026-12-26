@@ -7,7 +7,12 @@ import general
 import coronel
 import major
 import capitao
-from build_sentinel import (patch, rings, stud, lathe, pedestal, boots, hood,
+import tenente
+import sargento
+import cabo_armeiro
+import soldado
+import espiao
+from build_sentinel import (patch, rings, stud, lathe, pedestal, boots,
                             IRON, EDGE, DARK, OAK, BRASS, CLOTH, LINING)
 
 NAMES = ["Espiao", "Soldado", "CaboArmeiro", "Sargento", "Tenente", "Capitao",
@@ -54,6 +59,18 @@ def star(x,y,z,r,color=GOLD):
 
 
 def head(rank):
+    if rank==2:
+        soldado.portrait()
+        return
+    if rank==3:
+        cabo_armeiro.portrait()
+        return
+    if rank==4:
+        sargento.portrait()
+        return
+    if rank==5:
+        tenente.portrait()
+        return
     if rank==6:
         capitao.portrait()
         return
@@ -69,75 +86,7 @@ def head(rank):
     if rank==10:
         marechal.portrait()
         return
-    start = len(mesh.vertices)
-    skin = ["ae704f","c38965","bd8460","a4714b","c68b63","af7655",
-            "ae7250","aa7855","b38766","b38869"][rank-1]
-    hair = GREY if rank >= 9 else "3a2a22"
-    if rank == 1:
-        hood("37465a")
-        stud((0,.917,.043),(.102,.11,.105),NAVY,14)
-        stud((0,.978,.164),(.053,.022,.015),skin,12)
-        for s in [-1,1]:
-            stud((s*.022,.974,.18),(.012,.004,.003),WHITE)
-            gem(s*.022,.974,.184,.004,BLACK)
-            rod((s*.006,.98,.181),(s*.035,.989,.174),.004,BLACK)
-        stud((0,.927,.158),(.069,.036,.034),NAVY,12)
-        for h in [.939,.95]:
-            rod((-.043,h,.182),(.043,h+.006,.182),.005,BLACK)
-    else:
-        rings([(.842,.036,.052),(.861,.057,.069),(.887,.076,.082),
-               (.922,.089,.088),(.958,.09,.084),(1,.085,.078),(1.034,0,0)],
-              skin,(0,0,.024),14,.48)
-        stud((0,.962,-.013),(.094,.088,.098),hair,12)
-        for side in [-1,1]:
-            x = side*.037
-            stud((side*.088,.915,.018),(.014,.028,.016),skin)
-            stud((x,.93,.104),(.017,.0055,.005),"e0c8aa")
-            gem(x,.931,.11,.0056,BLACK)
-            rod((x*.43,.943,.113),(x*1.57,.95,.091),.0065,hair,.004)
-            if rank in [2,3,4]:
-                rod((side*.086,.979,.053),(side*.064,.857,.062),.009,HIDE)
-            rod((x*.51,.936,.111),(x*1.48,.936,.102),.0025,"573f30")
-            rod((x*.62,.925,.109),(x*1.32,.923,.102),.002,"80553d")
-        rod((0,.938,.104),(0,.901,.119),.007,skin,.014)
-        rod((-.024,.881,.101),(.024,.881,.101),.0035,"64372a")
-        if rank==4:
-            for sign in [-1,1]:
-                rod((0,.894,.109),(sign*.04,.884,.096),.009,hair,.004)
-    if rank in [2,3,4]:
-        helmet = {2:FIELD,3:"897957",4:"77774d"}[rank]
-        def camo(j,i):
-            return ([MOSS,"81734c",FIELD,"99905d"][(i//3+j//2+i%2)%4],1)
-        rings([(.964,0,0),(.964,.122,.133),(.979,.119,.132),(.995,.111,.122),
-               (1.041,.102,.11),(1.077,.067,.074),(1.087,.025,.03),(1.089,0,0)],
-              camo if rank==4 else helmet,count=20,smooth=.66)
-        band(.968,.123,.135,.009,DARK)
-        if rank == 3:
-            band(1.014,.113,.124,.033,HIDE)
-            for s in [-1,1]:
-                for z,r,c in [(.104,.046,DARK),(.119,.04,EDGE),(.13,.033,"324458")]:
-                    rod((s*.049,1.016,z),(s*.049,1.016,z+.012),r,c,n=12)
-                rod((s*.049-.015,1.006,.143),(s*.049+.01,1.034,.144),.003,WHITE)
-        if rank == 4:
-            band(.991,.115,.126,.017,MOSS)
-            block((0,1.01,.125),.049,.056,.021,DARK)
-    elif rank != 1:
-        color = COATS[rank-1]
-        rings([(.96,.093,.094),(.989,.103,.105),(1.036,.142,.132),
-               (1.054,.112,.103),(1.061,0,0)],color,count=20)
-        band(.976,.103,.106,.027,DARK)
-        stud((0,.962,.088),(.105,.013,.081),BLACK,16)
-        band(.989,.106,.108,.011,GOLD if rank>=9 else HIDE)
-        star(0,1.017,.123,.024)
-    # A slight upward gaze for the oblique game camera.
-    pitch = -.18 if rank != 1 else -.075
-    yaw = {2:-.18,3:.1,4:.24,6:.2,7:-.26,8:.1,9:-.12}.get(rank,0)
-    rot = np.array([[cos(yaw),0,sin(yaw)],[0,1,0],[-sin(yaw),0,cos(yaw)]]) @ np.array(
-        [[1,0,0],[0,cos(pitch),-sin(pitch)],[0,sin(pitch),cos(pitch)]])
-    pivot = np.array([0,.91,.01])
-    for i in range(start,len(mesh.vertices)):
-        mesh.vertices[i] = pivot + rot @ (mesh.vertices[i]-pivot)
-        mesh.normals[i] = rot @ mesh.normals[i]
+    espiao.portrait()
 
 
 def coat(rank,cloth):
@@ -167,7 +116,7 @@ def coat(rank,cloth):
             rings([(0,.054,.058),(.012,.054,.058)],OAK,(s*.115,h,.027),12)
             block((s*.14,h+.006,.08),.019,.013,.008,BRASS)
     band(.602,.148,.116,.05,OAK)
-    if rank<6:
+    if rank==1:
         block((0,.602,.118),.055,.039,.012,BRASS)
     rod((0,.797,0),(0,.894,0),.071,cloth,.062)
     if rank in [1,8,9,10]:
@@ -199,17 +148,18 @@ def coat(rank,cloth):
     if rank==7:
         major.tunic()
         return
+    if rank==2:
+        soldado.tunic()
+        return
+    if rank==3:
+        cabo_armeiro.tunic()
+        return
+    if rank==4:
+        sargento.tunic()
+        return
     if rank==5:
-        patch([[(-.001,.675,.124),(.001,.675,.124)],[(-.076,.827,.085),(.076,.827,.085)]],WHITE,.35)
-        rod((0,.704,.124),(0,.823,.1),.009,DARK,.018)
-        for s in [-1,1]:
-            rod((s*.085,.816,.086),(0,.677,.125),.024,cloth,.008)
-            for j in range(3):
-                gem(s*.037,.642+j*.036,.111,.006)
-            block((s*.098,.709,.094),.067,.043,.016,cloth)
-            gem(s*.095,.718,.105,.006)
-        for i,c in enumerate([RED,GOLD,BLUE,WHITE,RED][:max(2,rank-5)]):
-            block((.056+i*.014,.765,.113),.013,.024,.015,c)
+        tenente.tunic()
+        return
     else:
         for s in [-1,1]:
             rod((s*.122,.796,.069),(s*.091,.621,.086),.025,HIDE)
@@ -218,21 +168,12 @@ def coat(rank,cloth):
             gem(s*.095,.596,.128,.006)
         for i in range(3):
             gem(0,.657+.046*i,.113,.007,BRASS)
-    if rank in [2,3]:
-        for s in [-1,1]:
-            block((s*.053,.703,.112),.065,.065,.013,cloth)
-            block((s*.053,.729,.121),.071,.016,.009,MOSS if rank!=3 else HIDE)
-            gem(s*.053,.724,.128,.005,BRASS)
-            rod((s*.118,.777,.078),(s*.127,.806,-.08),.024,HIDE)
     if rank==1:
         for i in range(3):
             band(.817+i*.02,.116-i*.006,.111-i*.004,.024,BLACK if rank==1 else MOSS)
         rings([(.864,.106,.106),(.873,.085,.09),(.852,.063,.066)],NAVY if rank==1 else FIELD)
         for j in range(2):
             band(.823+.021*j,.117-.006*j,.112-.004*j,.006,NAVY if rank==1 else FIELD)
-    if rank == 4:
-        for y in [.646,.69,.734]:
-            block((0,y,.127),.211,.039,.03,FIELD)
 
 
 def arms(rank,cloth):
@@ -267,6 +208,16 @@ def arms(rank,cloth):
         rod(elbow*.16+wrist*.84,wrist,.047,GOLD if rank==10 else HIDE,.046)
         stud(hand,(.044,.046,.042),OAK if rank<10 else WHITE)
         stud(np.array(hand)+[-s*.017,.025,.016],(.021,.026,.02),HIDE if rank<10 else WHITE)
+        if rank==2:
+            soldado.gloves(s,elbow*1000,wrist*1000)
+        if rank==3:
+            cabo_armeiro.sleeve(s,shoulder*1000,elbow*1000)
+            cabo_armeiro.gloves(s,elbow*1000,wrist*1000)
+        if rank==4:
+            sargento.sleeve(s,shoulder*1000,elbow*1000)
+            sargento.gloves(s,elbow*1000,wrist*1000)
+        if rank==5:
+            tenente.glove(s,elbow*1000,wrist*1000)
         if rank==6:
             capitao.sleeve(s)
             capitao.gloves(s,elbow*1000,wrist*1000)
@@ -291,14 +242,8 @@ def arms(rank,cloth):
             major.shoulder(s)
         elif rank==6:
             capitao.shoulder(s)
-        elif rank>=5:
-            block((s*.155,.821,0),.114,.016,.066,MOSS)
-            for j in range(1+(rank-5)%3):
-                block((s*(.188-j*.023),.833,0),.01,.007,.058,GOLD)
-        elif rank==4:
-            for j in range(3):
-                for k in [-1,1]:
-                    rod((s*.25,.704+j*.023,.026),(s*.237,.72+j*.023,.026+k*.034),.007,GOLD)
+        elif rank==5:
+            tenente.shoulder(s)
         joints.extend([(0, 0)] * (len(mesh.vertices) - len(joints)))
     if rank==1:
         rod((-.065,.568,.208),(.071,.686,.208),.016,OAK)
@@ -308,41 +253,35 @@ def arms(rank,cloth):
         rod((-.237,.479,.181),(.094,.699,.181),.037,HIDE,.023)
         rod((.012,.666,.183),(.284,.844,.183),.021,DARK,.014)
         rod((.275,.84,.184),(.305,.859,.184),.018,IRON)
-        block((-.04,.577,.177),.061,.072,.035,DARK)
+        soldado.equipment()
         rod((-.219,.491,.184),(-.069,.591,.184),.044,HIDE,.034,4)
         rod((.038,.676,.186),(.165,.759,.186),.029,HIDE,.023)
         rod((.247,.82,.184),(.257,.827,.184),.021,IRON)
     elif rank==3:
-        rod((-.164,.527,.18),(-.164,.766,.18),.016,IRON)
-        for s in [-1,1]:
-            rod((-.164,.766,.18),(-.164+s*.031,.792,.18),.015,GREY)
-            rod((-.164+s*.031,.792,.18),(-.164+s*.031,.83,.18),.014,GREY)
+        cabo_armeiro.wrench()
         mark(-1)
-        for s in [-1,1]:
-            rod((.131+s*.022,.567,.193),(.131,.72,.193),.012,RED)
-            rod((.131,.72,.193),(.131+s*.017,.778,.193),.012,IRON,.007)
-        gem(.131,.72,.206,.014,GREY)
+        cabo_armeiro.pliers()
     elif rank==4:
         rod((-.23,.739,.189),(.174,.639,.189),.026,DARK,.034)
         rod((-.314,.76,.189),(-.205,.734,.189),.015,IRON)
-        block((.009,.634,.19),.049,.095,.036,BLACK)
-        rod((-.166,.732,.189),(-.039,.699,.189),.032,IRON,.034)
+        sargento.equipment()
+        rod((-.166,.732,.189),(-.039,.699,.189),.032,"54594d",.034)
         rod((-.061,.756,.189),(.06,.726,.189),.017,DARK)
         block((0,.712,.189),.025,.061,.026,BLACK)
-    elif rank in (5,10):
-        x = .254 if rank==10 else .207
+    elif rank==5:
+        tenente.sabre()
+    elif rank==10:
+        x = .254
         rod((x,.49,.14),(x,.637,.14),.016,HIDE)
         rod((x-.067,.639,.14),(x+.067,.639,.14),.012,GOLD)
         rod((x,.643,.14),(x+.053,1.042,.11),.021,GREY,.003,4)
-        if rank==10:
-            marechal.regalia()
+        marechal.regalia()
         mark(1)
-        if rank==10:
-            rod((-.174,.691,.195),(-.174,.871,.195),.02,NAVY)
-            for y in [763,798,833]:
-                marechal.insignia(-174,y,215,12)
-            for h in [.69,.721,.854,.873]:
-                rod((-.174,h,.195),(-.174,h+.011,.195),.023,GOLD)
+        rod((-.174,.691,.195),(-.174,.871,.195),.02,NAVY)
+        for y in [763,798,833]:
+            marechal.insignia(-174,y,215,12)
+        for h in [.69,.721,.854,.873]:
+            rod((-.174,h,.195),(-.174,h+.011,.195),.023,GOLD)
     elif rank==6:
         capitao.handset()
     elif rank==7:
