@@ -160,7 +160,7 @@ func _ready() -> void:
 		option.pressed.connect(_set_level.bind(i))
 		levels.append(option)
 	log_text = label("", 0, 434, 444, 16, PAPER)
-	label("Arraste para girar e inclinar. R restaura a câmera.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
+	label("Arraste para girar. Zoom com roda ou pinça. R restaura.\nClique direito em um rival para marcar suspeitas.", 0, 573, 444, 16, MUTED)
 	legend = label("●   Movimento      ■   Ataque em vermelho\nPatentes iguais eliminam ambas as peças.", 0, 628, 444, 16, MUTED)
 	shuffle = button("Auto-Posicionar", 636, false)
 	shuffle.pressed.connect(GameManager.shuffle_blue)

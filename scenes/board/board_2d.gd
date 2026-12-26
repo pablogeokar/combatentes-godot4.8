@@ -60,6 +60,8 @@ func _hover(cell: Vector2i) -> void:
 
 const MOUSE := -2
 var finger := -1
+var second_finger := -1
+var second_point := Vector2.ZERO
 var touch_cell := Vector2i(-1, -1)
 var touch_start := 0
 var press_point := Vector2.ZERO
@@ -70,6 +72,7 @@ func cancel_touch() -> void:
 	if dragging:
 		rig.save()
 	finger = -1
+	second_finger = -1
 	dragging = false
 
 func _press(id: int, point: Vector2, double: bool) -> void:
@@ -102,15 +105,42 @@ func _release(point: Vector2, canceled: bool) -> void:
 		var unit: PieceData = GameManager.board.grid.get(cell)
 		GameManager.click(cell, held and unit != null and unit.team == GameManager.RED)
 
+func _zoom(factor: float, point: Vector2) -> void:
+	if GameManager.phase in [GameManager.Phase.SETUP, GameManager.Phase.PLAY]:
+		rig.zoom_at(factor, point)
+		_hover(GameManager.NONE)
+
+func _pinch(event: InputEventScreenDrag) -> void:
+	var previous := press_point.distance_to(second_point)
+	if event.index == finger:
+		press_point = event.position
+	else:
+		second_point = event.position
+	var distance := press_point.distance_to(second_point)
+	if minf(previous, distance) > 5.0:
+		_zoom(distance / previous, (press_point + second_point) * 0.5)
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_press(event.index, event.position, event.double_tap)
+			if finger >= 0 and second_finger == -1 and finger != event.index:
+				second_finger = event.index
+				second_point = event.position
+			else:
+				_press(event.index, event.position, event.double_tap)
+		elif second_finger >= 0 and event.index in [finger, second_finger]:
+			cancel_touch()
 		elif finger == event.index:
 			_release(event.position, event.canceled)
 		accept_event()
-	elif event is InputEventScreenDrag and event.index == finger:
-		_drag(event.position)
+	elif event is InputEventScreenDrag and event.index in [finger, second_finger]:
+		if second_finger >= 0:
+			_pinch(event)
+		else:
+			_drag(event.position)
+		accept_event()
+	elif event is InputEventMagnifyGesture:
+		_zoom(event.factor, event.position)
 		accept_event()
 	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event is InputEventMouseMotion:
@@ -119,7 +149,11 @@ func _gui_input(event: InputEvent) -> void:
 			elif finger == -1:
 				_hover(cell_at(event.position))
 		elif event is InputEventMouseButton:
-			if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+				_zoom(pow(1.15, direction * event.factor), event.position)
+				accept_event()
+			elif event.button_index == MOUSE_BUTTON_LEFT:
 				if event.pressed:
 					_press(MOUSE, event.position, event.double_click)
 				elif finger == MOUSE:
