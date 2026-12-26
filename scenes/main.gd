@@ -18,6 +18,7 @@ const TIPS := [
 ]
 var compact := false
 var in_match := false
+var last_bell_ply := -1
 var match_bar := preload("res://scenes/match_bar.gd").new()
 var mobile_hud := preload("res://scenes/mobile_hud.gd").new()
 var screen_button: Button
@@ -307,6 +308,12 @@ func refresh() -> void:
 	var game := GameManager
 	var setup := game.phase == game.Phase.SETUP
 	var over := game.phase == game.Phase.GAME_OVER
+	if setup or over:
+		last_bell_ply = -1
+		$TurnBell.stop()
+	elif game.ply != last_bell_ply and game.is_local_turn_ready():
+		last_bell_ply = game.ply
+		$TurnBell.play()
 	if over and game.winner != BoardLogic.DRAW:
 		if not $EndScreen.visible:
 			var won := game.winner == game.BLUE

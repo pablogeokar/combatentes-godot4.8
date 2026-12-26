@@ -5,11 +5,16 @@ signal duel_finished(result: Dictionary)
 const Fighter := preload("res://scenes/duel/fighter.gd")
 const Impact := preload("res://scenes/duel/impact.gd")
 const P := PieceData.PieceType
+# Pose times shared by the camera, fighters and effects.
+const CLOSE_UP := 0.55
+const WINDUP_END := 0.65
 const IMPACT := 0.79
+const ADVANCE := 1.46
 const END := 2.28
 
 @onready var board := $"../Board2D"
 var fighters: Array[Fighter] = []
+var tags: Array[Label] = []
 var effect: Impact
 var timeline: Tween
 var outcome: Dictionary
@@ -29,6 +34,8 @@ func fit_screen(area: Rect2, compact: bool) -> void:
 	$Caption.size = Vector2(area.size.x, font_size * 2.8)
 	$Caption.position = area.position - position + Vector2(0,area.size.y - font_size * 3.3)
 
+	for tag in tags:
+		_size_tag(tag)
 	vignette.set_shader_parameter("caption_y",$Caption.get_rect().get_center().y / size.y)
 	vignette.set_shader_parameter("caption_height",$Caption.size.y / size.y)
 
@@ -59,6 +66,8 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 			blockers.append(view)
 	fighters.append(Fighter.new(a,attacker,board.models.castings[attacker.special_type],axis,result.winner != attacker))
 	fighters.append(Fighter.new(b,defender,board.models.castings[defender.special_type],-axis,result.winner != defender))
+	for fighter in fighters:
+		tags.append(_rank_tag(fighter.piece))
 	var blast: bool = defender.special_type == P.BOMB and not result.bomb_disarmed
 	var point := center if result.tie else (b.position if result.winner == attacker else a.position) + Vector3.UP * 0.51
 	if blast:
@@ -77,7 +86,12 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	show()
 	_frame(0.0)
 	timeline = create_tween()
-	timeline.tween_method(_frame,0.0,END,END)
+	# Keep the camera travel at normal speed. Give the ranks time on screen
+	# before the strike and slow the action through the defender's reaction.
+	timeline.tween_method(_frame, 0.0, CLOSE_UP, CLOSE_UP)
+	timeline.tween_method(_frame, CLOSE_UP, WINDUP_END, 0.8)
+	timeline.tween_method(_frame, WINDUP_END, ADVANCE, 1.15)
+	timeline.tween_method(_frame, ADVANCE, END, END - ADVANCE)
 	timeline.tween_callback(_finish)
 
 func _frame(t: float) -> void:
@@ -99,14 +113,69 @@ func _frame(t: float) -> void:
 		fighter.pose(t,IMPACT,outcome.flag_captured,outcome.bomb_disarmed)
 	var survivor := fighters[0]
 	if not survivor.lost:
-		survivor.view.position = survivor.view.position.lerp(fighters[1].origin,smoothstep(1.46,1.95,t))
+		survivor.view.position = survivor.view.position.lerp(fighters[1].origin,smoothstep(ADVANCE,1.95,t))
 	effect.sample(t - IMPACT)
 	if follow:
 		_camera(t)
+	_position_tags(t)
+
+func _rank_tag(piece: PieceData) -> Label:
+	var tag := Label.new()
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("143961") if piece.team == GameManager.BLUE else Color("812b24")
+	plate.border_color = Color("efcb83")
+	plate.set_border_width_all(2)
+	plate.set_corner_radius_all(8)
+	plate.shadow_size = 4
+	plate.shadow_color = Color(0,0,0,0.6)
+	plate.content_margin_left = 12
+	plate.content_margin_right = 12
+	plate.content_margin_top = 4
+	plate.content_margin_bottom = 4
+	tag.add_theme_stylebox_override("normal",plate)
+	tag.text = "%s · %s" % [piece.badge, piece.name]
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tag)
+	_size_tag(tag)
+	return tag
+
+func _size_tag(tag: Label) -> void:
+	var scale_factor := get_viewport().get_final_transform().get_scale().x
+	tag.add_theme_font_size_override("font_size",clampi(roundi(16 / scale_factor),22,48))
+	tag.reset_size()
+
+func _position_tags(t: float) -> void:
+	# Project into the board's scaled viewport, below the match toolbar.
+	var bounds: Rect2 = board.get_global_rect()
+	bounds.position -= global_position
+	var area := bounds.grow(-6)
+	var camera: Camera3D = board.camera
+	for i in fighters.size():
+		var fighter := fighters[i]
+		var tag := tags[i]
+		var top := fighter.view.get_aabb().end.y * fighter.view.scale.y
+		var point := camera.unproject_position(fighter.view.position + Vector3.UP * top)
+		var head := bounds.position + point / Vector2(board.stage.size) * bounds.size
+		var pos := head - Vector2(tag.size.x / 2, tag.size.y + 20)
+		tag.position = pos.clamp(area.position,area.end - tag.size).round()
+		tag.modulate.a = 1.0 - smoothstep(IMPACT + 0.44, IMPACT + 0.72, t) if fighter.lost else 1.0
+		tag.visible = tag.modulate.a > 0
+	# At shallow separation, share the available space around the midpoint.
+	var left := tags[0]
+	var right := tags[1]
+	if not left.visible or not right.visible or not left.get_rect().grow(5).intersects(right.get_rect()):
+		return
+	if left.get_rect().get_center().x > right.get_rect().get_center().x:
+		left = tags[1]
+		right = tags[0]
+	var split := clampf((left.get_rect().end.x + right.position.x) / 2,
+		area.position.x + left.size.x + 5, area.end.x - right.size.x - 5)
+	left.position.x = split - left.size.x - 5
+	right.position.x = split + 5
 
 func _camera(t: float) -> void:
 	var returning := t > 1.65
-	var weight := 1.0 - smoothstep(1.65,END,t) if returning else smoothstep(0,0.55,t)
+	var weight := 1.0 - smoothstep(1.65,END,t) if returning else smoothstep(0,CLOSE_UP,t)
 	vignette.set_shader_parameter("focus", weight)
 	var camera: Camera3D = board.camera
 	var rig = board.rig
@@ -144,6 +213,9 @@ func _cleanup() -> void:
 		view.position.y = 0.0
 	blockers.clear()
 	fighters.clear()
+	for tag in tags:
+		tag.queue_free()
+	tags.clear()
 	effect.queue_free()
 	board.rig.stop()
 	board.queue_redraw()

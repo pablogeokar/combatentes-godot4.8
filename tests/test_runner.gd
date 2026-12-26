@@ -164,13 +164,18 @@ func concealment(main: Node, game: Node) -> void:
 	b.grid[Vector2i(9, 9)] = PieceData.new(P.FLAG)
 	b.grid[Vector2i(0, 0)] = PieceData.new(P.FLAG, RED)
 	b.grid[Vector2i(1, 7)] = PieceData.new(P.SPY)
+	var bell := main.get_node("TurnBell") as AudioStreamPlayer
+	check(not bell.playing, "sem campainha durante o posicionamento")
 	game.start()
+	check(bell.playing and bell.bus == &"SFX", "campainha no primeiro turno contra a IA")
+	bell.stop()
 	game.turn = RED
 	game.request_move(Vector2i(4, 5), dest)
 	check(game.phase == game.Phase.MOVING, "aproximação vermelha")
 	await game.duel_started
 	check_duel_layers(main, game)
 	await game.changed
+	check(bell.playing, "campainha após o duelo da IA")
 	check(game.turn == BLUE and b.grid[dest] == red, "sobrevivente vermelho")
 	check("General" not in game.history[0], "diário sem patente")
 	var board := main.get_node("Board2D")
@@ -287,7 +292,7 @@ func run() -> void:
 	check(game.phase == game.Phase.DUEL and b.grid.size() == 4, "duelo pendente")
 	mouse(Vector2i(9, 9))
 	check(game.selected == Vector2i(0, 5), "bloqueio de entrada")
-	await create_timer(2.4).timeout
+	await game.changed
 	check(game.phase == game.Phase.GAME_OVER and game.winner == BLUE and b.grid.size() == 3, "captura")
 	var ending := main.get_node("EndScreen") as Control
 	var music := main.get_node("Music") as AudioStreamPlayer

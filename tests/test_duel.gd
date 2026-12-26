@@ -32,11 +32,20 @@ func run() -> void:
 		game.request_move(FROM,TO)
 		board.motion.custom_step(2.0)
 		check(duel.visible and game.phase == game.Phase.DUEL,"duelo em andamento")
-		duel.timeline.custom_step(0.85)
+		duel.timeline.custom_step(1.25)
+		check(not duel.struck and PieceData.NAMES[pair[1]] in duel.get_node("Caption").text, "patente visível antes do golpe")
 		check(board.views[TO].mesh == board.models.castings[pair[1]],"revelação temporária")
+		for i in 2:
+			var piece: PieceData = duel.fighters[i].piece
+			var tag: Label = duel.tags[i]
+			check(tag.visible and tag.text == "%s · %s" % [piece.badge, piece.name], "identificação do combatente")
+			check(board.get_global_rect().encloses(tag.get_global_rect()), "patente dentro da área do jogo")
+		check(not duel.tags[0].get_rect().intersects(duel.tags[1].get_rect()), "patentes separadas")
+		duel.timeline.custom_step(0.4)
 		check(duel.struck and duel.effect.get_viewport() == board.stage,"impacto no tabuleiro")
 		var result: Dictionary = game.pending
 		duel.timeline.custom_step(2.0)
+		check(duel.tags.is_empty(), "remove identificações após o combate")
 		check(not duel.visible and not game.board.grid.has(FROM),"fim do combate")
 		check(game.board.grid.get(TO) == result.winner,"sobrevivente ou empate")
 		await process_frame
@@ -49,7 +58,7 @@ func run() -> void:
 	duel.timeline.custom_step(0.65)
 	game.reset()
 	await process_frame
-	check(not duel.visible and not duel.timeline.is_valid(),"interrompe animação ao reiniciar")
+	check(duel.tags.is_empty() and not duel.visible and not duel.timeline.is_valid(),"interrompe animação ao reiniciar")
 	for view in board.views.values():
 		check(view.material_override == null and is_zero_approx(view.position.y),"restaura miniatura")
 	main.queue_free()

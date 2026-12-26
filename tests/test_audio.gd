@@ -36,7 +36,7 @@ func run() -> void:
 		game.request_move(Vector2i(4,6),Vector2i(4,5))
 		await game.duel_started
 		var player := duel.get_node(cue) as AudioStreamPlayer
-		await create_timer(0.35).timeout
+		await create_timer(1.15).timeout
 		check(not player.playing, cue + " aguarda impacto")
 		await create_timer(0.5).timeout
 		check(player.playing and player.bus == &"SFX", cue + " toca no impacto")

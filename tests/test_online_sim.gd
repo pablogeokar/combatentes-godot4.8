@@ -63,12 +63,16 @@ func run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
 	await process_frame
+	var bell: AudioStreamPlayer = main.get_node("TurnBell")
+	check(bell.playing, "campainha ao entrar na própria vez")
+	bell.stop()
 	game.click(major, false)
 	game.click(foe, false)
 	check(game.phase == game.Phase.MOVING, "lance enviado e animando")
 	# Erro do servidor durante a animação: volta ao último estado.
 	game._on_message({"type": "error", "code": "invalid_move", "message": "Jogada inválida."})
 	check(game.phase == game.Phase.PLAY and game.board.grid.has(major), "erro restaura o estado")
+	check(not bell.playing, "seleção e jogada rejeitada não repetem a campainha")
 	game.request_move(major, foe)
 	# O servidor responde: evento e estado chegam durante a animação.
 	game._on_message(move_event("blue", major, foe, 7, 4))
@@ -82,6 +86,7 @@ func run() -> void:
 	check(await until(func() -> bool: return game.phase == game.Phase.PLAY, 6.0), "duelo termina")
 	check(game.turn == game.RED and game.ply == 1 and game.board.grid[foe].team == PieceData.Team.BLUE, "major ocupa a casa")
 	check(game._queued_state.is_empty(), "estado aplicado depois do duelo")
+	check(not bell.playing, "silêncio na vez do rival")
 	# Lance do rival sem combate.
 	game._on_message(move_event("red", Vector2i(9, 0), Vector2i(9, 1), 2, null))
 	check(game.phase == game.Phase.MOVING and game.board.grid.has(Vector2i(9, 0)), "rival anima")
@@ -92,6 +97,10 @@ func run() -> void:
 	check(await until(func() -> bool: return game.phase == game.Phase.PLAY and game.ply == 2), "lance do rival aplicado")
 	check(game.turn == game.BLUE and game.board.grid.has(Vector2i(9, 1)) and not game.board.grid.has(Vector2i(9, 0)), "rival avançou")
 	check(game.board.grid[Vector2i(9, 1)].team == PieceData.Team.RED, "continua oculto")
+	check(bell.playing, "campainha após a animação online")
+	bell.stop()
+	game._on_message(game._last_state)
+	check(not bell.playing, "estado repetido não toca novamente")
 	# Two quiet moves should restore the full board after the rival's reply.
 	var board_view := main.get_node("Board2D")
 	var overview: Transform3D = board_view.camera.transform
@@ -108,6 +117,7 @@ func run() -> void:
 		foe: cell(1, "blue", 7), Vector2i(9, 9): cell(2, "blue", 12),
 		Vector2i(9, 1): cell(42, "red", 12), Vector2i(0, 0): cell(43, "red", 5),
 	}, {"winner": "blue", "reason": "flag"}))
+	check(not bell.playing, "sem campainha ao encerrar a partida")
 	check(game.phase == game.Phase.GAME_OVER and game.winner == game.BLUE and game.flag_captured, "vitória online")
 	await process_frame
 	check(main.get_node("EndScreen").visible and not main.get_node("EndScreen/Replay").visible, "tela de vitória sem revanche")

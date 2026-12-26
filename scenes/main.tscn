@@ -6,6 +6,8 @@
 [ext_resource type="PackedScene" path="res://scenes/end_screen.tscn" id="5"]
 [ext_resource type="AudioStream" uid="uid://c8qnj14vw7w27" path="res://assets/sounds/trilha_sonora.wav" id="Music"]
 
+[ext_resource type="AudioStream" path="res://assets/sounds/campainha.wav" id="Bell"]
+
 [node name="Main" type="ColorRect" unique_id=1937697238]
 anchors_preset = 8
 anchor_left = 0.5
@@ -33,6 +35,11 @@ offset_bottom = 780.0
 
 [node name="DuelOverlay" parent="." unique_id=366848681 instance=ExtResource("3")]
 layout_mode = 0
+
+[node name="TurnBell" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("Bell")
+bus = &"SFX"
+volume_db = 6.0
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=1990841492]
 stream = ExtResource("Music")
