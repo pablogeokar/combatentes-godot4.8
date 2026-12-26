@@ -95,7 +95,7 @@ func refresh() -> void:
 	if setup and GameManager.selected == GameManager.NONE:
 		orders.text = "Organize suas tropas" if GameManager.online else "Dificuldade da IA"
 		if not GameManager.online:
-			hint.text = "Toque em duas peças azuis para trocar suas posições."
+			hint.text = "Toque em duas peças azuis para trocar. Arraste para girar."
 	var tall := space >= 476
 	var buttons_y := lower + (166 if tall else 116)
 	var button_width := 238.0

@@ -75,6 +75,24 @@ func run() -> void:
 	check(game.selected == Vector2i(9, 9), "marcar não ataca")
 	await tap_button(hud.action)
 	check(game.phase == game.Phase.PLAY, "início por toque")
+	var bar = main.match_bar
+	check(bar.visible and not hud.visible and not main.get_node("HUD").visible, "só a barra superior durante a partida")
+	await tap_button(bar.journal)
+	check(bar.drawer.visible, "diário abre por toque")
+	for dims in [Vector2i(844, 390), Vector2i(320, 568), Vector2i(390, 844)]:
+		root.size = dims
+		await process_frame
+		await process_frame
+		var screen := root.get_visible_rect().grow(1)
+		check(screen.encloses(bar.drawer.get_global_rect()), "diário visível %s" % dims)
+		check(bar.get_global_rect().end.y <= board.get_global_rect().position.y + 1, "barra fora do tabuleiro")
+		for item in [bar.follow, bar.journal, bar.fullscreen, bar.exit]:
+			check(screen.encloses(item.get_global_rect()), "controle de partida visível")
+		for square in [Vector2i.ZERO, Vector2i(9, 0), Vector2i(0, 9), Vector2i(9, 9)]:
+			var pixel: Vector2 = board.cell_screen(square)
+			check(board.cell_at(pixel) == square and Rect2(Vector2.ZERO, board.size).has_point(pixel), "grade na partida %s" % dims)
+	await tap_button(bar.journal)
+	check(not bar.drawer.visible, "fechar diário")
 	var origin := Vector2i.ZERO
 	var dest := Vector2i.ZERO
 	for cell in game.board.grid:

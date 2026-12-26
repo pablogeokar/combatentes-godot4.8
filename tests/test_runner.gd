@@ -56,7 +56,7 @@ func rules() -> void:
 
 func mouse(cell: Vector2i, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var board := root.get_node("Main/Board2D") as Control
-	press_at(board.position + board.cell_screen(cell), button)
+	press_at(board.get_transform() * board.cell_screen(cell), button)
 
 func press_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
@@ -181,9 +181,12 @@ func concealment(main: Node, game: Node) -> void:
 	game.reset()
 
 func check_board_projection(board: Control) -> void:
+	# Use a reproducible angle without changing the player’s saved view.
+	board.rig.angles = board.rig.DEFAULT
+	board.rig.orbit(Vector2.ZERO)
 	var stage: SubViewport = board.get_node("Map/Stage")
 	var camera := stage.get_camera_3d()
-	check(camera.projection == Camera3D.PROJECTION_PERSPECTIVE and camera.rotation_degrees.x > -80, "câmera inclinada")
+	check(camera.projection == Camera3D.PROJECTION_PERSPECTIVE and camera.rotation_degrees.x >= -82.01, "câmera inclinada")
 	var unique := {}
 	for kind in range(1, 13):
 		var mesh: ArrayMesh = board.models.model(PieceData.new(kind, BLUE))
@@ -251,7 +254,8 @@ func run() -> void:
 	var map := main.get_node("Board2D/Map") as TextureRect
 	check(map.scale.x > 1.3 and map.position.y < 0, "zoom durante deslocamento")
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
-	check(main.get_node("HUD").get_global_position() == main.get_global_position() + Vector2(808, 20), "HUD fixo")
+	check(not main.get_node("HUD").visible and main.match_bar.visible, "barra de partida sem painel lateral")
+	check(main.match_bar.get_global_rect().end.y <= main.get_node("Board2D").get_global_rect().position.y + 1, "barra acima do tabuleiro")
 	check(moving.position.z < initial.z and moving.position.z > initial.z - 1 and moving.position.y > 0, "posição intermediária")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
@@ -263,7 +267,7 @@ func run() -> void:
 	check(map.scale.x > 1.3, "acompanhamento da IA")
 	await game.changed
 	check(game.turn == BLUE and game.ply == 2, "resposta da IA")
-	press_at(Vector2(1220, 35))
+	press_at(main.match_bar.follow.get_global_rect().get_center() - main.global_position)
 	check(not main.get_node("Board2D").follow_moves, "controle de câmera")
 	mouse(Vector2i(0, 5))
 	mouse(Vector2i(0, 4))
@@ -282,6 +286,7 @@ func run() -> void:
 	check(music.playing and music.stream == preload("res://assets/sounds/comemoracao.mp3"), "música de vitória")
 	press_at(Vector2(1110, 760))
 	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 80, "menu após vitória")
+	check(main.get_node("HUD").visible and not main.match_bar.visible, "painel restaurado")
 	check(not ending.visible and music.playing and music.stream == main.board_music, "música do tabuleiro")
 	game.start()
 	game.board.grid.clear()

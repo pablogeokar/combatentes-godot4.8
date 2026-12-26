@@ -1,5 +1,9 @@
 extends Control
 
+const BoardCamera := preload("res://scenes/board/three_d/board_camera.gd")
+var rig: BoardCamera
+var halo := MeshInstance3D.new()
+var last_phase := -1
 const Models := preload("res://scenes/board/three_d/miniatures.gd")
 const Board := preload("res://scenes/board/three_d/board_3d.gd")
 @onready var stage: SubViewport = $Map/Stage
@@ -10,7 +14,11 @@ var friendly_badge := _badge_style(Color("102f52"))
 var enemy_badge := _badge_style(Color("79291d"))
 const CAMERA_TIME := 0.24
 const MAX_ZOOM := 1.38
-@export var follow_moves := true
+@export var follow_moves := true:
+	set(active):
+		follow_moves = active
+		if not active and rig:
+			rig.release_focus()
 
 const GOLD := Color("#ffdb69")
 var views: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -19,16 +27,30 @@ var hover := Vector2i(-1, -1)
 var moves: Array[Vector2i] = []
 
 func _ready() -> void:
-	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	camera.rotation_degrees = Vector3(-56, -12, 0)
-	camera.position = camera.basis.z * 31.5 + camera.basis.x * 0.51 + Vector3.BACK * 0.7
-	camera.fov = 23.0
-	$Map/Stage/Scene/Sun.directional_shadow_max_distance = 44.0
+	rig = BoardCamera.new(camera, self)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.385
+	ring.outer_radius = 0.46
+	var gold := StandardMaterial3D.new()
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.albedo_color = GOLD
+	ring.material = gold
+	halo.mesh = ring
+	halo.visible = false
+	units.add_child(halo)
+	$Map/Stage/Scene/Sun.directional_shadow_max_distance = 52.0
 	stage.transparent_bg = true
 	$Map.texture = stage.get_texture()
 	GameManager.changed.connect(refresh)
 	GameManager.movement_started.connect(_animate)
 	mouse_exited.connect(_hover.bind(GameManager.NONE))
+
+func fit_view(bounds: Vector2) -> void:
+	size = bounds
+	$Map.size = bounds
+	var resolution := minf(1280.0 / minf(bounds.x, bounds.y), 2048.0 / maxf(bounds.x, bounds.y))
+	stage.size = Vector2i((bounds * resolution).round())
+	rig.orbit(Vector2.ZERO)
 
 func _hover(cell: Vector2i) -> void:
 	if hover == cell:
@@ -36,37 +58,80 @@ func _hover(cell: Vector2i) -> void:
 	hover = cell
 	queue_redraw()
 
+const MOUSE := -2
 var finger := -1
 var touch_cell := Vector2i(-1, -1)
 var touch_start := 0
+var press_point := Vector2.ZERO
+var dragging := false
+var selection := Vector2i(-1, -1)
 
 func cancel_touch() -> void:
+	if dragging:
+		rig.save()
 	finger = -1
+	dragging = false
+
+func _press(id: int, point: Vector2, double: bool) -> void:
+	if finger != -1 or GameManager.phase not in [GameManager.Phase.SETUP, GameManager.Phase.PLAY]:
+		return
+	touch_cell = cell_at(point)
+	if double and not GameManager.board.is_in_bounds(touch_cell):
+		rig.reset()
+		return
+	finger = id
+	press_point = point
+	touch_start = Time.get_ticks_msec()
+
+func _drag(point: Vector2) -> void:
+	var delta := point - press_point
+	if not dragging:
+		if delta.length() < (6.0 if finger == MOUSE else 15.0):
+			return
+		dragging = true
+		rig.release_focus()
+		_hover(GameManager.NONE)
+	press_point = point
+	rig.orbit(delta)
+
+func _release(point: Vector2, canceled: bool) -> void:
+	var cell := touch_cell
+	var tap := not canceled and not dragging and press_point.distance_to(point) < (6.0 if finger == MOUSE else 15.0)
+	var held := finger != MOUSE and Time.get_ticks_msec() - touch_start >= 450
+	cancel_touch()
+	if tap:
+		var unit: PieceData = GameManager.board.grid.get(cell)
+		GameManager.click(cell, held and unit != null and unit.team == GameManager.RED)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		var cell := cell_at(event.position)
-		if event.pressed and finger == -1:
-			if GameManager.turn != GameManager.BLUE or GameManager.phase not in [GameManager.Phase.SETUP, GameManager.Phase.PLAY]:
-				return
-			finger = event.index
-			touch_cell = cell
-			touch_start = Time.get_ticks_msec()
-		elif not event.pressed and finger == event.index:
-			finger = -1
-			if not event.canceled and cell == touch_cell:
-				var unit: PieceData = GameManager.board.grid.get(cell)
-				var mark := unit != null and unit.team == GameManager.RED and Time.get_ticks_msec() - touch_start >= 450
-				GameManager.click(cell, mark)
+		if event.pressed:
+			_press(event.index, event.position, event.double_tap)
+		elif finger == event.index:
+			_release(event.position, event.canceled)
 		accept_event()
 	elif event is InputEventScreenDrag and event.index == finger:
-		if cell_at(event.position) != touch_cell:
-			finger = -1
+		_drag(event.position)
+		accept_event()
 	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
-		var cell := cell_at(event.position)
-		_hover(cell)
-		if event is InputEventMouseButton and event.pressed and event.button_index in [1, 2]:
-			GameManager.click(cell, event.button_index == MOUSE_BUTTON_RIGHT)
+		if event is InputEventMouseMotion:
+			if finger == MOUSE:
+				_drag(event.position)
+			elif finger == -1:
+				_hover(cell_at(event.position))
+		elif event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					_press(MOUSE, event.position, event.double_click)
+				elif finger == MOUSE:
+					_release(event.position, event.canceled)
+			elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and finger == -1:
+				GameManager.click(cell_at(event.position), true)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.pressed and not event.echo and event.keycode == KEY_R and is_visible_in_tree():
+		rig.reset()
+		get_viewport().set_input_as_handled()
 
 func _project(point: Vector3) -> Vector2:
 	return camera.unproject_position(point) * size / Vector2(stage.size)
@@ -83,18 +148,18 @@ func cell_at(point: Vector2) -> Vector2i:
 	var cell := Vector2i(floori(hit.x + 5), floori(hit.z + 5))
 	if hit.distance_to(Board.cell_center(cell)) < 0.27:
 		return cell
-	# A head can project across the far edge of its own square.
-	for candidate in [cell, cell + Vector2i.DOWN]:
-		if not views.has(candidate):
-			continue
-		var center := Board.cell_center(candidate)
-		var head := _project(center + Vector3.UP * 0.72)
-		var radius := head.distance_to(_project(center + Vector3.UP * 0.72 + camera.basis.x * 0.2))
-		if local.distance_to(head) < radius:
+	# A tilted camera can project the torso and head onto other squares.
+	for height: float in [0.72, 0.45, 0.25]:
+		var point_3d := origin + ray * ((height - origin.y) / ray.y)
+		var candidate := Vector2i(floori(point_3d.x + 5), floori(point_3d.z + 5))
+		if views.has(candidate) and point_3d.distance_to(Board.cell_center(candidate) + Vector3.UP * height) < 0.24:
 			return candidate
 	return cell
 
 func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
+	rig.release_focus()
+	halo.visible = false
+	cancel_touch()
 	moves.clear()
 	queue_redraw()
 	var duration := 0.32 + 0.09 * (Vector2(from).distance_to(Vector2(to)) - 1.0)
@@ -139,6 +204,20 @@ func refresh() -> void:
 		motion.kill()
 	_frame_piece(Vector2.ZERO, 0.0)
 	var game := GameManager
+	if last_phase != game.phase:
+		last_phase = game.phase
+		rig.stop()
+		cancel_touch()
+	halo.visible = game.selected != game.NONE
+	if halo.visible:
+		halo.position = Board.cell_center(game.selected) + Vector3.UP * 0.05
+	if selection != game.selected:
+		selection = game.selected
+		_hover(game.NONE)
+		if follow_moves and selection != game.NONE and game.turn == game.BLUE and game.phase in [game.Phase.SETUP, game.Phase.PLAY]:
+			rig.inspect(Board.cell_center(selection))
+		else:
+			rig.release_focus()
 	moves.clear()
 	if game.phase == game.Phase.PLAY:
 		moves = game.board.get_valid_moves(game.selected)
@@ -182,8 +261,8 @@ func _badge(center: Vector2, value: String, enemy: bool) -> void:
 func _draw() -> void:
 	draw_set_transform($Map.position, 0.0, $Map.scale)
 	var game := GameManager
-	if game.selected != game.NONE:
-		_outline(game.selected, GOLD, 4)
+	if rig.amount > 0.55:
+		return
 	if game.phase == game.Phase.MOVING:
 		_outline(game.target, GOLD, 3)
 	for cell in moves:
@@ -193,7 +272,7 @@ func _draw() -> void:
 			var center := _project(Board.cell_center(cell))
 			draw_circle(center, 11, Color("#173d4e"), true, -1, true)
 			draw_circle(center, 8, GOLD, true, -1, true)
-	if game.board.is_in_bounds(hover) and not game.board.is_lake(hover):
+	if hover != game.selected and game.board.is_in_bounds(hover) and not game.board.is_lake(hover):
 		_outline(hover, Color("#bdfff8cb"), 2)
 	for cell in views:
 		var piece: PieceData = game.board.grid.get(cell)
