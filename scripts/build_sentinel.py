@@ -79,46 +79,51 @@ def stud(pos, radii, color, count=8):
           color, pos, count)
 
 
-# Tapered cast iron base, recessed team stripe, raised lip and fasteners.
-lathe([(0,0),(0,.351),(.009,.357),(.025,.353)], DARK)
-lathe([(.025,.353),(.026,.354)], "54565b")
-lathe([(.038,.352),(.041,.352)], DARK)
-lathe([(.064,.347),(.065,.347)], DARK)
-lathe([(.069,.346),(.090,.336),(.104,.329)], "54565b")
-lathe([(.026,.354),(.038,.352)], EDGE)
-lathe([(.041,.352),(.064,.347)], "a62e26")
-lathe([(.065,.347),(.069,.346)], "ccb483")
-lathe([(.104,.329),(.111,.321),(.111,.308)], EDGE)
-lathe([(.111,.308),(.107,.302)], DARK)
-lathe([(.107,.302),(.111,.293),(.111,0)], "45454b")
-for i in range(8):
-    # Raised iron buttresses interrupt the inset red identification stripe.
-    rows = []
-    for y,r,span in [(0,.357,.088),(.012,.366,.083),(.092,.344,.058),(.105,.329,.056)]:
-        a = (i+.5)*pi/4
-        rows.append([(sin(b)*r,y,cos(b)*r) for b in np.linspace(a-span,a+span,4)])
-    patch(rows,"54565b",.35)
-    for k in (0,-1):
-        edge = np.array(rows)[:,k]
-        patch(np.stack([edge*[.95,1,.95],edge],axis=1),DARK,.2,k==0)
-for i in range(16):
-    a = 2*pi*i/16
-    stud((.342*sin(a),.084,.342*cos(a)),(.01,.01,.01), BRASS, 6)
-    stud((.269*sin(a),.111,.269*cos(a)),(.007,.004,.007), EDGE, 6)
-for sign in [-1,1]:
-    # Layered soles, toe caps and shafts.
-    x = .166*sign
-    boot = (x,.111,.066)
-    rings([(0,0,0),(0,.054,.094),(.019,.054,.094),(.022,.048,.088)],
-          DARK,boot,12,.5,sign*.19)
-    rings([(.021,.051,.089),(.042,.05,.086),(.059,.045,.079),(.072,.036,.058),
-           (.076,0,0)],"5c5353",boot,12,.75,sign*.19)
-    rings([(0,.046,.057),(.07,.046,.054),(.19,.058,.062)],DARK,
-          (x,.15,.027),12)
-    rings([(0,.048,.060),(.012,.048,.058)],OAK,(x,.189,.027),12)
+def pedestal(stripe="a62e26"):
+    # Tapered cast iron base, recessed team stripe, raised lip and fasteners.
+    lathe([(0,0),(0,.351),(.009,.357),(.025,.353)], DARK)
+    lathe([(.025,.353),(.026,.354)], "54565b")
+    lathe([(.038,.352),(.041,.352)], DARK)
+    lathe([(.064,.347),(.065,.347)], DARK)
+    lathe([(.069,.346),(.090,.336),(.104,.329)], "54565b")
+    lathe([(.026,.354),(.038,.352)], EDGE)
+    lathe([(.041,.352),(.064,.347)], stripe)
+    lathe([(.065,.347),(.069,.346)], "ccb483")
+    lathe([(.104,.329),(.111,.321),(.111,.308)], EDGE)
+    lathe([(.111,.308),(.107,.302)], DARK)
+    lathe([(.107,.302),(.111,.293),(.111,0)], "45454b")
+    for i in range(8):
+        # Raised iron buttresses interrupt the inset identification stripe.
+        rows = []
+        for y,r,span in [(0,.357,.088),(.012,.366,.083),(.092,.344,.058),(.105,.329,.056)]:
+            a = (i+.5)*pi/4
+            rows.append([(sin(b)*r,y,cos(b)*r) for b in np.linspace(a-span,a+span,4)])
+        patch(rows,"54565b",.35)
+        for k in (0,-1):
+            edge = np.array(rows)[:,k]
+            patch(np.stack([edge*[.95,1,.95],edge],axis=1),DARK,.2,k==0)
+    for i in range(16):
+        a = 2*pi*i/16
+        stud((.342*sin(a),.084,.342*cos(a)),(.01,.01,.01), BRASS, 6)
+        stud((.269*sin(a),.111,.269*cos(a)),(.007,.004,.007), EDGE, 6)
 
-    for y in [.141,.152]:
-        rings([(0,.052,.089),(.004,.052,.089)],IRON,(x,y,.066),12,.65,sign*.19)
+
+def boots(spread=.166):
+    for sign in [-1,1]:
+        # Layered soles, toe caps and shafts.
+        x = spread*sign
+        boot = (x,.111,.066)
+        rings([(0,0,0),(0,.054,.094),(.019,.054,.094),(.022,.048,.088)],
+              DARK,boot,12,.5,sign*.19)
+        rings([(.021,.051,.089),(.042,.05,.086),(.059,.045,.079),(.072,.036,.058),
+               (.076,0,0)],"5c5353",boot,12,.75,sign*.19)
+        rings([(0,.046,.057),(.07,.046,.054),(.19,.058,.062)],DARK,
+              (x,.15,.027),12)
+        rings([(0,.048,.060),(.012,.048,.058)],OAK,(x,.189,.027),12)
+
+        for y in [.141,.152]:
+            rings([(0,.052,.089),(.004,.052,.089)],IRON,(x,y,.066),12,.65,sign*.19)
+
 
 # Pleated lining behind the open front.
 def fold(a):
@@ -133,7 +138,6 @@ def lining():
     patch(rows,LINING,.44)
 
 
-lining()
 # Two open half shells, each with an independent metal hem and front band.
 def cloak(mantle):
     if mantle:
@@ -189,58 +193,64 @@ def cloak(mantle):
             stud((hem[i]+rim[i])*.5,(.004,)*3,BRASS,5)
 
 
-cloak(False)
-cloak(True)
-
 # The hood is lofted from the rear seam to an angular, recessed opening.
 def loop(half):
     return np.array(half + [(-x,y,z) for x,y,z in half[-2::-1]])
 
 
-silhouette = loop([(0,1.116,-.006),(.039,1.096,-.013),(.07,1.032,-.014),
-                   (.113,.968,-.009),(.105,.943,0),(.079,.921,.028),
-                   (.037,.906,.055),(0,.891,.074)])
-opening = loop([(0,1.062,.099),(.034,1.029,.134),(.056,.989,.165),
-                (.09,.951,.185),(.076,.936,.191),(.054,.927,.189),
-                (.024,.92,.185),(0,.895,.178)])
-silhouette[:,0] *= 1.06
-opening[:,0] *= 1.06
-back = np.array([0,.989,-.147])
-ridge = silhouette*.54+opening*.46
-ridge[:,1] += .013
-ridge[:,0] *= 1.08
-rear = silhouette*.77+back*.23
-rear[:,2] -= .059
-border = np.array([0,.968,.15])
-inside = opening*.78+border*.22
-inside[:,2] += .005
-patch([np.tile(back,(len(rear),1)),rear,silhouette,ridge,opening],
-      lambda j,i: (CLOTH, .71+.21*cos(i*1.56)+j*.032),.46,True)
-patch([opening,inside*.84+opening*.16,inside],lambda j,i: (EDGE if j==2 else IRON,1),.33,True)
-recess = inside*.84 + border*.16 - [0,0,.05]
-patch([inside,recess], "292916",.4,True)
-patch([recess,np.tile([0,.974,.11],(len(recess),1))],"070705",1,True)
-for i in [1,3,11,13]:
-    stud((inside[i]+opening[i])*.5,(.0035,)*3,BRASS,6)
+def hood(cloth=CLOTH):
+    silhouette = loop([(0,1.116,-.006),(.039,1.096,-.013),(.07,1.032,-.014),
+                       (.113,.968,-.009),(.105,.943,0),(.079,.921,.028),
+                       (.037,.906,.055),(0,.891,.074)])
+    opening = loop([(0,1.062,.099),(.034,1.029,.134),(.056,.989,.165),
+                    (.09,.951,.185),(.076,.936,.191),(.054,.927,.189),
+                    (.024,.92,.185),(0,.895,.178)])
+    silhouette[:,0] *= 1.06
+    opening[:,0] *= 1.06
+    back = np.array([0,.989,-.147])
+    ridge = silhouette*.54+opening*.46
+    ridge[:,1] += .013
+    ridge[:,0] *= 1.08
+    rear = silhouette*.77+back*.23
+    rear[:,2] -= .059
+    border = np.array([0,.968,.15])
+    inside = opening*.78+border*.22
+    inside[:,2] += .005
+    patch([np.tile(back,(len(rear),1)),rear,silhouette,ridge,opening],
+          lambda j,i: (cloth, .71+.21*cos(i*1.56)+j*.032),.46,True)
+    patch([opening,inside*.84+opening*.16,inside],lambda j,i: (EDGE if j==2 else IRON,1),.33,True)
+    recess = inside*.84 + border*.16 - [0,0,.05]
+    patch([inside,recess], "292916",.4,True)
+    patch([recess,np.tile([0,.974,.11],(len(recess),1))],"070705",1,True)
+    for i in [1,3,11,13]:
+        stud((inside[i]+opening[i])*.5,(.0035,)*3,BRASS,6)
 
-# Fill the collar where the rolled hood meets the shoulder yoke.
-rings([(.837,.05,.088),(.891,.077,.102),(.926,.082,.105),(.942,.061,.09)],
-      LINING,(0,0,.054),18)
-# Folded hood lining down to the fastening.
-for side in [-1,1]:
-    patch([[(0,.874,.20),(.022*side,.875,.178),(.074*side,.914,.15)],
-           [(0,.9,.181),(.028*side,.913,.18),(.075*side,.934,.185)]],LINING,.6,side<0)
-# Collar clasp and embroidered point.
-patch([[(-.001,.615,.206),(.001,.615,.206)],[(-.012,.628,.207),(.012,.628,.207)],
-       [(-.014,.862,.188),(.014,.862,.188)]], "58552e",.7)
-rings([(.843,0,0),(.843,.057,.024),(.879,.057,.024),(.879,0,0)],DARK,
-      (0,0,.185),4,0,pi/4)
-rings([(.848,0,0),(.848,.052,.024),(.875,.052,.024),(.875,0,0)],EDGE,
-      (0,0,.189),4,0,pi/4)
-stud((0,.862,.208),(.015,.015,.008),IRON)
-stud((0,.862,.215),(.008,.008,.005),DARK)
-for side in [-1,1]:
-    stud((side*.029,.862,.207),(.0035,)*3,BRASS,6)
+
+def sentinel():
+    pedestal()
+    boots()
+    lining()
+    cloak(False)
+    cloak(True)
+    hood()
+    # Fill the collar where the rolled hood meets the shoulder yoke.
+    rings([(.837,.05,.088),(.891,.077,.102),(.926,.082,.105),(.942,.061,.09)],
+          LINING,(0,0,.054),18)
+    # Folded hood lining down to the fastening.
+    for side in [-1,1]:
+        patch([[(0,.874,.20),(.022*side,.875,.178),(.074*side,.914,.15)],
+               [(0,.9,.181),(.028*side,.913,.18),(.075*side,.934,.185)]],LINING,.6,side<0)
+    # Collar clasp and embroidered point.
+    patch([[(-.001,.615,.206),(.001,.615,.206)],[(-.012,.628,.207),(.012,.628,.207)],
+           [(-.014,.862,.188),(.014,.862,.188)]], "58552e",.7)
+    rings([(.843,0,0),(.843,.057,.024),(.879,.057,.024),(.879,0,0)],DARK,
+          (0,0,.185),4,0,pi/4)
+    rings([(.848,0,0),(.848,.052,.024),(.875,.052,.024),(.875,0,0)],EDGE,
+          (0,0,.189),4,0,pi/4)
+    stud((0,.862,.208),(.015,.015,.008),IRON)
+    stud((0,.862,.215),(.008,.008,.005),DARK)
+    for side in [-1,1]:
+        stud((side*.029,.862,.207),(.0035,)*3,BRASS,6)
 
 
 # Tileable grain shared by the cloth and weathered hardware.
@@ -262,7 +272,14 @@ def grain_png():
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",header)+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b"")
 
 
-def export():
+def take_mesh():
+    result = tuple(list(a) for a in (vertices, normals, colors, uv, triangles))
+    for a in (vertices, normals, colors, uv, triangles):
+        a.clear()
+    return result
+
+
+def export(out, models):
     data = bytearray()
     views, accessors = [], []
     def append(blob):
@@ -275,28 +292,35 @@ def export():
         vals = np.array(array,dtype="<u2" if index else "<f4")
         item = dict(bufferView=append(vals.tobytes()), componentType=5123 if index else 5126,
                     count=len(vals),type=kind)
-        if not accessors:
+        if len(accessors)%5 == 0:
             item.update(min=vals.min(axis=0).tolist(),max=vals.max(axis=0).tolist())
         accessors.append(item)
         return len(accessors)-1
-    attrs = dict(POSITION=attribute(vertices),NORMAL=attribute(normals),
-                 COLOR_0=attribute(colors),TEXCOORD_0=attribute(uv,"VEC2"))
-    primitive = dict(attributes=attrs,indices=attribute(np.ravel(triangles),"SCALAR"),material=0)
+    nodes, meshes = [], []
+    for name, center, (vertices,normals,colors,uv,triangles) in models:
+        assert len(vertices)<65536 and np.isfinite(normals).all()
+        print(name,len(vertices),"vertices,",len(triangles),"triangles")
+        attrs = dict(POSITION=attribute(vertices),NORMAL=attribute(normals),
+                     COLOR_0=attribute(colors),TEXCOORD_0=attribute(uv,"VEC2"))
+        primitive = dict(attributes=attrs,indices=attribute(np.ravel(triangles),"SCALAR"),material=0)
+        node = dict(name=name, mesh=len(meshes))
+        if center:
+            node["translation"] = center
+        nodes.append(node)
+        meshes.append(dict(name=name, primitives=[primitive]))
     image = append(grain_png())
     pbr = dict(baseColorTexture=dict(index=0),metallicFactor=.12,roughnessFactor=.78)
-    gltf = dict(asset=dict(version="2.0"),scene=0,scenes=[dict(nodes=[0])],
-                nodes=[dict(name="Sentinela",mesh=0)],
-                meshes=[dict(name="Sentinela",primitives=[primitive])],
+    gltf = dict(asset=dict(version="2.0"),scene=0,scenes=[dict(nodes=list(range(len(nodes))))],
+                nodes=nodes, meshes=meshes,
                 materials=[dict(name="Oliva",pbrMetallicRoughness=pbr)],
                 textures=[dict(source=0)],images=[dict(bufferView=image,mimeType="image/png")],
                 accessors=accessors,bufferViews=views,buffers=[dict(byteLength=len(data))])
     text = json.dumps(gltf,separators=(',',':')).encode()
     text += b' '*(-len(text)%4)
-    assert len(vertices)<65536 and np.isfinite(normals).all()
-    OUT.write_bytes(struct.pack("<4sIII4s",b"glTF",2,28+len(text)+len(data),len(text),b"JSON")
+    out.write_bytes(struct.pack("<4sIII4s",b"glTF",2,28+len(text)+len(data),len(text),b"JSON")
                     +text+struct.pack("<I4s",len(data),b"BIN\0")+data)
-    print(OUT,len(vertices),"vertices,",len(triangles),"triangles")
 
 
 if __name__ == "__main__":
-    export()
+    sentinel()
+    export(OUT, [("Sentinela", None, take_mesh())])

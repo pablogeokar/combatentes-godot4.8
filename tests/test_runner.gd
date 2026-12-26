@@ -191,6 +191,10 @@ func check_board_projection(board: Control) -> void:
 	for kind in range(1, 13):
 		var mesh: ArrayMesh = board.models.model(PieceData.new(kind, BLUE))
 		unique[mesh] = true
+		var bounds := mesh.get_aabb()
+		var footprint := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
+		check(absf(bounds.position.y) < 0.002 and Rect2(-0.5, -0.5, 1, 1).encloses(footprint), "encaixe da peça %d" % kind)
+		check(mesh == board.models.model(PieceData.new(kind, BLUE)), "malha compartilhada %d" % kind)
 		check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 0.6, "miniatura %d" % kind)
 		check(board.models.model(PieceData.new(kind, RED)) == board.models.model(PieceData.new(P.SPY, RED)), "patente adversária oculta")
 	check(unique.size() == 12, "doze modelos distintos")
