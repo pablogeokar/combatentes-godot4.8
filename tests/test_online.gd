@@ -51,8 +51,22 @@ func run() -> void:
 	check(await until(func() -> bool: return board.views.has(Vector2i.ZERO)), "primeira sentinela na casa girada")
 	check(board.views.get(Vector2i.ZERO) != null and board.views[Vector2i.ZERO].mesh == board.models.hidden, "miniatura oculta")
 	check(game.placing == PieceData.PieceType.SCOUT and game.reserve.size() == 39, "mantém seleção e reserva")
+	var flag_view: MeshInstance3D = board.views[Vector2i(9, 9)]
+	var hidden_view: MeshInstance3D = board.views[Vector2i.ZERO]
+	game.click(Vector2i(9, 9), false)
+	game.click(Vector2i(4, 9), false)
+	check(board.views.get(Vector2i(4, 9)) == flag_view and board.placements.has(Vector2i(4, 9)), "transporte local sem recriar a peça")
+	check(await until(func() -> bool: return board.views.get(Vector2i(5, 0)) == hidden_view), "sentinela acompanha mudança de casa")
+	check(hidden_view.mesh == board.models.hidden and game.reserve.size() == 39, "sem revelar a peça nem alterar a reserva")
+	game.choose(PieceData.PieceType.SCOUT)
 	game.click(Vector2i(8, 9), false)
 	check(await until(func() -> bool: return board.views.has(Vector2i(9, 3)) and board.views.has(Vector2i(8, 3)) and not board.views.has(Vector2i.ZERO)), "movimentação de sentinelas")
+	var first: MeshInstance3D = board.views[Vector2i(9, 3)]
+	game.click(Vector2i(4, 9), false)
+	game.click(Vector2i(8, 9), false)
+	check(await until(func() -> bool: return board.views.get(Vector2i(8, 3)) == first), "troca de duas sentinelas sincronizada")
+	check(first.mesh == board.models.hidden, "troca mantém patentes ocultas")
+	check(await until(func() -> bool: return game.can_edit()), "fim da troca local")
 	game.clear_setup()
 	check(await until(func() -> bool: return game.board.grid.is_empty()), "limpeza sincronizada")
 	game.shuffle_blue()
