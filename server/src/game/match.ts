@@ -1,4 +1,4 @@
-import { Board, inZone, randomArmy } from './board.js';
+import { Board, inZone, randomArmy, SIZE } from './board.js';
 import { other, type CombatResult, type Piece, type Pos, type Team, type Winner } from './types.js';
 
 export type Phase = 'setup' | 'playing' | 'finished';
@@ -51,6 +51,9 @@ export class Match {
   winner: Winner | null = null;
   reason: EndReason | null = null;
   readonly moves: MoveRecord[] = [];
+  private occupied: Record<Team, Set<number>> = { blue: new Set(), red: new Set() };
+  // Internal IDs follow rank order. Opponents only see a token tied to the starting square.
+  private publicIds = new Map<number, number>();
 
   constructor(scoutLongAttack = true, rng: () => number = Math.random) {
     this.board = new Board(scoutLongAttack);
@@ -63,6 +66,23 @@ export class Match {
   private requireSetup(team: Team) {
     if (this.phase !== 'setup') throw new GameError('wrong_phase', 'A fase de posicionamento já terminou.');
     if (this.ready[team]) throw new GameError('already_ready', 'Você já confirmou seu posicionamento.');
+  }
+
+  updateProgress(team: Team, cells: number[]) {
+    this.requireSetup(team);
+    const occupied = new Set(cells);
+    if (occupied.size !== cells.length || cells.some(i => !Number.isInteger(i) ||
+      !inZone(team, { x: i % SIZE, y: Math.floor(i / SIZE) })))
+      throw new GameError('invalid_setup', 'Casas de posicionamento inválidas.');
+    if (occupied.size === this.occupied[team].size && cells.every(i => this.occupied[team].has(i))) return false;
+    this.occupied[team] = occupied;
+    return true;
+  }
+
+  private indexStartingSquares() {
+    this.board.cells.forEach((piece, i) => {
+      if (piece) this.publicIds.set(piece.id, -1 - i);
+    });
   }
 
   shuffle(team: Team) {
@@ -86,6 +106,7 @@ export class Match {
     if (!this.board.canMove(team)) throw new GameError('no_exit', 'Seu exército precisa ter ao menos uma jogada válida.');
     this.ready[team] = true;
     if (this.ready.blue && this.ready.red) {
+      this.indexStartingSquares();
       this.phase = 'playing';
       this.turn = 'blue';
       return true;
@@ -141,9 +162,16 @@ export class Match {
   /** Visão filtrada: nunca expõe as patentes do adversário antes do fim. */
   viewFor(team: Team): MatchView {
     const reveal = this.phase === 'finished';
-    const board = this.board.cells.map((p): CellView | null => {
+    const board = this.board.cells.map((p, i): CellView | null => {
       if (!p) return null;
-      return p.team === team || reveal ? { id: p.id, team: p.team, type: p.type } : { id: p.id, team: p.team };
+      if (p.team === team) return { id: p.id, team, type: p.type };
+      if (this.publicIds.size === 0) {
+        // The provisional layout is private, even if someone quits during setup.
+        if (!this.ready[p.team] && !this.occupied[p.team].has(i)) return null;
+        return { id: -1 - i, team: p.team };
+      }
+      const id = this.publicIds.get(p.id)!;
+      return reveal ? { id, team: p.team, type: p.type } : { id, team: p.team };
     });
     return {
       phase: this.phase, team, turn: this.turn, ply: this.ply,
@@ -171,6 +199,7 @@ export class Match {
       m.board.place(team, layout);
       m.ready[team] = true;
     }
+    m.indexStartingSquares();
     m.phase = 'playing';
     for (const mv of moves) m.move(mv.team, mv.from, mv.to);
     return m;

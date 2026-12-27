@@ -39,20 +39,24 @@ func run() -> void:
 	net.send({"type": "queue_join"})
 	check(await until(func() -> bool: return game.online), "pareamento")
 	check(game.my_team == "red", "bot entrou primeiro e é azul no servidor")
-	check(game.phase == game.Phase.SETUP and game.board.grid.size() == 40, "início sem peças locais")
-	var mine := 0
-	for cell in game.board.grid:
-		var piece: PieceData = game.board.grid[cell]
-		if piece.team == PieceData.Team.BLUE:
-			mine += 1
-			check(cell.y >= 6, "minhas fichas ficam embaixo")
-	check(mine == 0 and game.reserve.size() == 40, "40 fichas na reserva")
+	check(game.phase == game.Phase.SETUP and game.board.grid.is_empty(), "tabuleiro vazio dos dois lados")
+	check(game.reserve.size() == 40, "40 fichas na reserva")
 	var main := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(main)
 	await process_frame
 	game.choose(PieceData.PieceType.FLAG)
 	game.click(Vector2i(9, 9), false)
+	game.choose(PieceData.PieceType.SCOUT)
+	var board := main.get_node("Board2D")
+	check(await until(func() -> bool: return board.views.has(Vector2i.ZERO)), "primeira sentinela na casa girada")
+	check(board.views.get(Vector2i.ZERO) != null and board.views[Vector2i.ZERO].mesh == board.models.hidden, "miniatura oculta")
+	check(game.placing == PieceData.PieceType.SCOUT and game.reserve.size() == 39, "mantém seleção e reserva")
+	game.click(Vector2i(8, 9), false)
+	check(await until(func() -> bool: return board.views.has(Vector2i(9, 3)) and board.views.has(Vector2i(8, 3)) and not board.views.has(Vector2i.ZERO)), "movimentação de sentinelas")
+	game.clear_setup()
+	check(await until(func() -> bool: return game.board.grid.is_empty()), "limpeza sincronizada")
 	game.shuffle_blue()
+	check(await until(func() -> bool: return game.ready_opponent and game.board.grid.size() == 80), "preenchimento e confirmação do rival")
 	check(game.phase == game.Phase.SETUP and not game.ready_self, "sorteio de novo")
 	check(game.load_formation(), "carrega formação local como vermelho")
 	DirAccess.remove_absolute(game.formation.path)

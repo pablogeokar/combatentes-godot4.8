@@ -68,6 +68,21 @@ describe('Match', () => {
     for (const c of view.board) if (c?.team === 'blue') expect(c.type).toBeDefined();
   });
 
+  it('oculta IDs privados e trocas mesmo ao sincronizar uma formação parcial', () => {
+    const m = new Match();
+    m.updateProgress('red', [0, 1]);
+    const before = m.viewFor('blue');
+    m.swap('red', { x: 0, y: 0 }, { x: 1, y: 0 });
+    expect(m.viewFor('blue')).toEqual(before);
+    expect(() => m.updateProgress('red', [1, 1])).toThrow(GameError);
+    m.setReady('red');
+    expect(() => m.updateProgress('red', [])).toThrow(GameError);
+    const full = m.viewFor('blue').board.slice(0, 40);
+    expect(full.filter(Boolean)).toHaveLength(40);
+    m.setReady('blue');
+    expect(m.viewFor('blue').board.slice(0, 40)).toEqual(full);
+  });
+
   it('valida turno e movimento', () => {
     const m = ready();
     expect(() => m.move('red', { x: 0, y: 3 }, { x: 0, y: 4 })).toThrow(/turno/);

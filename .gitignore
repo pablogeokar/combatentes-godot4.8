@@ -1,5 +1,14 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-/build/
+/build/web/
+/build/macos/
+/build/ios/
 /.agents/tmp/
+
+# Pré-visualizações e arquivos temporários de criação
+/build/previews/
+__pycache__/
+*.pyc
+*.blend[0-9]*
+.DS_Store

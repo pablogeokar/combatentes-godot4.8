@@ -33,6 +33,7 @@ var opponent_name := ""
 var end_reason := ""
 var ready_self := false
 var ready_opponent := false
+var opponent_connected := true
 var scout_long_attack := true
 var _pieces: Dictionary = {}
 var _last_state := {}
@@ -40,9 +41,14 @@ var _queued_state := {}
 var _queue: Array[Dictionary] = []
 var _active := {}
 var _motion_done := false
+var _published_cells: Array[int] = []
+var _resend_progress := false
 func _ready() -> void:
 	Network.message_received.connect(_on_message)
+	changed.connect(_publish_progress)
 	Network.connection_changed.connect(func(connected: bool) -> void:
+		if not connected and online:
+			_resend_progress = true
 		if not connected and online and phase == Phase.SETUP and ready_self and not _last_state.view.ready.self:
 			ready_self = false
 			changed.emit()
@@ -359,6 +365,23 @@ func _ai(match_board: BoardLogic) -> void:
 		request_move(move[0], move[1])
 
 # ---------------- Online ----------------
+# Send only occupied squares, in board order. Selecting or exchanging pieces
+# on two occupied squares must not reveal any change to the other player.
+func _publish_progress() -> void:
+	if not online or not can_edit() or not Network.connected or _last_state.is_empty():
+		return
+	var cells: Array[int] = []
+	for pos in board.grid:
+		if board.grid[pos].team == BLUE:
+			var server_pos := to_local(pos)
+			cells.append(server_pos.y * 10 + server_pos.x)
+	cells.sort()
+	if cells == _published_cells and not _resend_progress:
+		return
+	if Network.send({"type": "setup_progress", "matchId": _last_state.matchId, "cells": cells}):
+		_published_cells = cells
+		_resend_progress = false
+
 # The server keeps a complete, hidden army. Commit the local formation with
 # its existing swap protocol, using the server's piece IDs and coordinates.
 func _formation_swaps() -> Array[Dictionary]:
@@ -408,6 +431,9 @@ func _on_message(msg: Dictionary) -> void:
 			_on_move(msg.move)
 		"opponent_connection":
 			if online:
+				opponent_connected = msg.connected
+				if phase == Phase.SETUP:
+					changed.emit()
 				notice.emit("Adversário reconectou." if msg.connected else "Adversário desconectou. Aguardando %d s..." % int(msg.get("timeoutSeconds", 60)))
 		"error":
 			if online:
@@ -422,6 +448,8 @@ func _on_state(msg: Dictionary) -> void:
 		online = true
 		_last_state = {}
 		ready_self = false
+		_published_cells.clear()
+		_resend_progress = true
 		_pieces.clear()
 		_queue.clear()
 		_active = {}
@@ -455,13 +483,29 @@ func _piece_for(cell: Dictionary) -> PieceData:
 	return piece
 func _apply_state(msg: Dictionary) -> void:
 	var view: Dictionary = msg.view
-	# Opponent readiness and intermediate swap acknowledgements must not
-	# overwrite the local draft with the server's provisional arrangement.
+	var was_connected := opponent_connected
+	opponent_connected = msg.opponent.get("connected", true)
+	# Keep the local draft, reserve and selection intact, including during swap acknowledgements.
 	if view.phase == "setup" and not view.ready.self and not _last_state.is_empty() and _last_state.matchId == msg.matchId:
 		_last_state = msg
-		if ready_opponent != view.ready.opponent:
-			ready_opponent = view.ready.opponent
+		var refresh := ready_opponent != bool(view.ready.opponent) or was_connected != opponent_connected
+		ready_opponent = view.ready.opponent
+		for i in 40:
+			var pos := Vector2i(i % 10, floori(i / 10.0))
+			var remote := to_local(pos)
+			var cell = view.board[remote.y * 10 + remote.x]
+			if cell == null:
+				if board.grid.erase(pos):
+					refresh = true
+			else:
+				var sentinel := _piece_for(cell)
+				if board.grid.get(pos) != sentinel:
+					board.grid[pos] = sentinel
+					refresh = true
+		if refresh:
 			changed.emit()
+		elif _resend_progress:
+			_publish_progress()
 		return
 	_last_state = msg
 	reserve.clear()

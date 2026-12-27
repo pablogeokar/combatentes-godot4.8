@@ -90,12 +90,27 @@ describe('servidor', () => {
     expect(sa.view.team).toBe('blue');
     expect(sb.view.team).toBe('red');
     expect(sa.view.phase).toBe('setup');
-    expect(sb.view.board.filter((c: Msg | null) => c?.team === 'blue').every((c: Msg) => c.type === undefined)).toBe(true);
+    expect(sa.view.board.slice(0, 40).every((c: unknown) => c === null)).toBe(true);
+    expect(sb.view.board.slice(60).every((c: unknown) => c === null)).toBe(true);
+    const progress = { type: 'setup_progress', matchId: sa.matchId };
+    a.send({ ...progress, cells: [60, 99] });
+    const draft = await b.next(m => m.type === 'state');
+    expect(draft.view.board.slice(60).filter(Boolean)).toEqual([{ team: 'blue', id: -61 }, { team: 'blue', id: -100 }]);
+    b.send({ ...progress, cells: [39] });
+    expect((await a.next(m => m.type === 'state')).view.board[39]).toEqual({ team: 'red', id: -40 });
+    a.send({ ...progress, cells: [39] });
+    await a.next(m => m.code === 'invalid_setup');
+    a.send({ ...progress, cells: [] });
+    expect((await b.next(m => m.type === 'state')).view.board.slice(60).filter(Boolean)).toHaveLength(0);
 
     a.send({ type: 'move', from: { x: 0, y: 6 }, to: { x: 0, y: 5 } });
     await a.next((m) => m.type === 'error' && m.code === 'wrong_phase');
 
     a.send({ type: 'setup_ready' });
+    await a.next(m => m.view?.ready.self);
+    b.send({ ...progress, cells: [3, 7] });
+    const waiting = await a.next(m => m.view?.ready.self);
+    expect(waiting.view.board.slice(0, 40).filter(Boolean)).toEqual([{ team: 'red', id: -4 }, { team: 'red', id: -8 }]);
     b.send({ type: 'setup_ready' });
     const playing = await a.next((m) => m.type === 'state' && m.view.phase === 'playing');
     expect(playing.view.turn).toBe('blue');
@@ -146,6 +161,17 @@ describe('servidor', () => {
     expect(room.code).toHaveLength(5);
     b.send({ type: 'room_join', code: room.code.toLowerCase() });
     expect((await b.next((m) => m.type === 'state')).view.team).toBe('red');
+    const initial = await a.next(m => m.type === 'state');
+    a.send({ type: 'setup_progress', matchId: initial.matchId, cells: [77] });
+    await b.next(m => m.view?.board[77]);
+    b.close();
+    await a.next(m => m.type === 'opponent_connection' && !m.connected);
+    a.send({ type: 'sync' });
+    expect((await a.next(m => m.type === 'state')).opponent.connected).toBe(false);
+    await b.open();
+    const resumed = await b.next(m => m.type === 'state');
+    expect(resumed.view.board[77]).toEqual({ id: -78, team: 'blue' });
+    await a.next(m => m.type === 'opponent_connection' && m.connected);
     a.send({ type: 'resign' });
     await b.next((m) => m.type === 'state' && m.view.phase === 'finished');
     await manager.flush();
