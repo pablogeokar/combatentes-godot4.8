@@ -81,8 +81,8 @@ func begin(start: Vector3) -> void:
 	mark.visible = false
 	add_child(mark)
 	dust.position = start + FLOOR
-	dust.restart()
-	dust.emitting = false
+	# A skipped slide must not render an uninitialized particle at the origin.
+	dust.hide()
 
 # "moving" diz se a peça está de fato andando (fora das rampas de câmera).
 func follow(point: Vector3, moving: bool) -> void:
@@ -90,6 +90,9 @@ func follow(point: Vector3, moving: bool) -> void:
 		return
 	var ground := Vector3(point.x, 0, point.z)
 	dust.position = ground + FLOOR
+	if moving and not dust.visible:
+		dust.restart()
+		dust.show()
 	dust.emitting = moving
 	var path := ground - Vector3(origin.x, 0, origin.z)
 	var span := path.length()

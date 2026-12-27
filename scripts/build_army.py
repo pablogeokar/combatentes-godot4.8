@@ -177,8 +177,10 @@ def arms(rank,cloth):
         10: ((-.173,.739,.162),(.236,.587,.132))}
     # UV2.x identifies the arm that carries each rigid accessory in combat.
     joints = [(0, 0)] * len(mesh.vertices)
-    def mark(side):
-        joints.extend([(.25 if side < 0 else .75, 0)] * (len(mesh.vertices) - len(joints)))
+    def mark(side, weapon=False):
+        # A separate rigid grip allows wrist rotation without bending blades.
+        group = .95 if weapon else (.25 if side < 0 else .75)
+        joints.extend([(group, 1)] * (len(mesh.vertices) - len(joints)))
 
     for s,hand in zip([-1,1],poses[rank]):
         shoulder = np.array([s*.162,.756,0])
@@ -220,7 +222,10 @@ def arms(rank,cloth):
         if rank==10:
             marechal.glove(s)
             marechal.cuff(elbow*1000,wrist*1000)
-        mark(s)
+        # Blend from the shoulder socket to the fully animated glove.
+        for vertex in mesh.vertices[len(joints):]:
+            weight = np.clip((np.linalg.norm(vertex-shoulder)-.04)/.145,0,1)
+            joints.append((.25 if s < 0 else .75, weight))
         if rank==10:
             marechal.epaulette(s)
         elif rank==9:
@@ -246,7 +251,7 @@ def arms(rank,cloth):
         rod((.247,.82,.184),(.257,.827,.184),.021,IRON)
     elif rank==3:
         cabo_armeiro.wrench()
-        mark(-1)
+        mark(-1, weapon=True)
         cabo_armeiro.pliers()
     elif rank==4:
         rod((-.23,.739,.189),(.174,.639,.189),.026,DARK,.034)
@@ -263,7 +268,7 @@ def arms(rank,cloth):
         rod((x-.067,.639,.14),(x+.067,.639,.14),.012,GOLD)
         rod((x,.643,.14),(x+.053,1.042,.11),.021,GREY,.003,4)
         marechal.regalia()
-        mark(1)
+        mark(1, weapon=True)
         rod((-.174,.691,.195),(-.174,.871,.195),.02,NAVY)
         for y in [763,798,833]:
             marechal.insignia(-174,y,215,12)
@@ -288,13 +293,13 @@ def arms(rank,cloth):
         for y in [.116,.49,.511,.583]:
             rod((-.173,y,.146),(-.173,y+.01,.146),.016,GOLD)
 
-    mark(-1 if rank in (1,9,10) else 1)
+    mark(-1 if rank in (1,9,10) else 1, weapon=rank in (1,5,9))
     if rank == 9:
         for s in [-1,1]:
             rod((s*.045,.66,.148),(s*.041,.757,.128),.038,BLACK,.028)
             rod((s*.045,.639,.152),(s*.045,.67,.146),.042,IRON)
         general.optics()
-        joints.extend([(.5,0)] * (len(mesh.vertices) - len(joints)))
+        joints.extend([(.5,1)] * (len(mesh.vertices) - len(joints)))
     return joints
 
 
@@ -309,8 +314,11 @@ def generate():
             bandeira.build()
         else:
             coat(i+1,COATS[i])
+            neck = len(mesh.vertices)
             head(i+1)
+            end = len(mesh.vertices)
             joints[name] = arms(i+1,COATS[i])
+            joints[name][neck:end] = [(.625,1)] * (end-neck)
         models.append((name,[(i%4-1.5)*.95,0,(i//4-1)*1.5],mesh.take_mesh()))
     mesh.export(mesh.OUT.with_name("army.glb"),models,joints)
 
