@@ -24,6 +24,9 @@ func run() -> void:
 	var pairs := [[P.SPY,P.MARSHAL],[P.MINER,P.BOMB],[P.CAPTAIN,P.BOMB],[P.SCOUT,P.FLAG]]
 	for rank in range(P.SPY,P.MARSHAL + 1):
 		pairs.append([rank,rank])
+		if rank < P.MARSHAL:
+			pairs.append([rank+1,rank])
+	pairs.append([P.SCOUT,P.SERGEANT])
 	for pair in pairs:
 		game.reset()
 		game.shuffle_blue()
@@ -49,13 +52,28 @@ func run() -> void:
 			check(fighter.tip().is_finite(), "posição válida da arma")
 		if pair[1] in [P.BOMB, P.FLAG]:
 			check(duel.effect.lines.is_empty(), "sem disparos na bomba ou bandeira")
-		elif pair[0] == P.SERGEANT:
+		elif pair == [P.SERGEANT,P.SERGEANT]:
 			check(duel.effect.lines.size() == 12, "três clarões e três rastros por sargento no empate")
 		else:
 			check(not duel.effect.lines.is_empty(), "rastro do ataque")
 		if pair == [P.SPY,P.MARSHAL]:
 			check(duel.fighters[0].attacking and not duel.fighters[1].attacking, "marechal em guarda contra o espião")
-		duel.timeline.custom_step(0.2)
+		var guards := []
+		for fighter in duel.fighters:
+			if fighter.lost and not fighter.attacking and fighter.piece.special_type <= P.MARSHAL:
+				var pose: Transform3D = fighter.material.get_shader_parameter("torso")
+				check(not pose.is_equal_approx(Transform3D.IDENTITY), "guarda antes do impacto")
+				guards.append([fighter,pose])
+		duel.timeline.custom_step(0.06)
+		for guard in guards:
+			var target = guard[0]
+			var reaction: Transform3D = target.material.get_shader_parameter("torso")
+			check(not reaction.is_equal_approx(guard[1]) and reaction.is_finite(), "reação corporal ao golpe")
+			if target.incoming == P.SERGEANT:
+				for shot in 3:
+					var offset: float = shot * target.BURST
+					check(target.shock(offset + 0.03) > target.shock(offset), "reação a cada disparo")
+		duel.timeline.custom_step(0.14)
 		check(duel.struck and duel.effect.get_viewport() == board.stage,"impacto no tabuleiro")
 		var result: Dictionary = game.pending
 		check(caption.visible and caption.text == result.message and duel.vignette.get_shader_parameter("show_result"), "rodapé mostra apenas o resultado")

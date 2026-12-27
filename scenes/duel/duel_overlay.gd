@@ -75,6 +75,7 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	fighters.append(Fighter.new(a,attacker,board.models.castings[attacker.special_type],axis,result.winner != attacker))
 	fighters.append(Fighter.new(b,defender,board.models.castings[defender.special_type],-axis,result.winner != defender))
 	for fighter in fighters:
+		fighter.incoming = defender.special_type if fighter == fighters[0] else attacker.special_type
 		fighter.attacking = (not fighter.lost or result.tie) and not result.flag_captured
 		tags.append(_rank_tag(fighter.piece))
 	var blast: bool = defender.special_type == P.BOMB and not result.bomb_disarmed

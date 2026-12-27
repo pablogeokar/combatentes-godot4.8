@@ -17,6 +17,7 @@ var material := solid
 var yaw: float
 var lost: bool
 var attacking := true
+var incoming: P = P.SCOUT
 var ring := MeshInstance3D.new()
 
 func _init(node: MeshInstance3D, data: PieceData, mesh: ArrayMesh, facing: Vector3, defeated: bool) -> void:
@@ -61,6 +62,20 @@ static func wrist(arm: Transform3D, hand: Vector3, angles: Vector3) -> Transform
 	result.origin += arm * hand - hand
 	return result
 
+# Reaction is sampled from the duel clock so skipped frames and repeated poses agree.
+func shock(after: float) -> float:
+	match incoming:
+		P.SERGEANT:
+			return pulse(after,0,0.125) + 0.8 * pulse(after,BURST,0.125) + pulse(after,2*BURST,0.125)
+		P.GENERAL:
+			return pulse(after,0,0.11) + pulse(after,0.073,0.11) + pulse(after,0.146,0.13)
+		P.BOMB:
+			return 1.36 * pulse(after,0,0.32)
+		P.SPY, P.MINER, P.LIEUTENANT, P.MARSHAL:
+			return pulse(after,0,0.28)
+		_:
+			return pulse(after,0,0.18)
+
 func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 	var kind := piece.special_type
 	var prep := smoothstep(0.19, impact - 0.14, time)
@@ -70,9 +85,9 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 	material = ghost if spirit else solid
 	view.material_override = material
 	var hold := 1.0 - smoothstep(0.12, 0.54, after)
-	var ready := prep * hold * (1.0 if attacking else 0.58)
+	var ready := prep * hold
 	var action := strike * hold if attacking else 0.0
-	var kick := sin(clampf(after / 0.25, 0, 1) * PI)
+	var kick := shock(after) if lost else 0.0
 	var fall := smoothstep(0.04, 0.55, after) if lost else 0.0
 	var turn := smoothstep(0, 0.42, time)
 	var left := Transform3D.IDENTITY
@@ -88,7 +103,77 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 	var finish := smoothstep(0.0,0.12,after) * hold if attacking else 0.0
 	var l := Vector3(-0.162,0.756,0)
 	var r := Vector3(0.162,0.756,0)
+	# Keep the guard through contact, then let the arms follow the shoulders.
+	var guard := smoothstep(0.23,impact-0.05,time) * (1.0-smoothstep(0.06,0.38,after))
+	var yield_arm := pulse(after,0.026,0.32)
+	var slump := smoothstep(0.09,0.31,after) * (1.0-smoothstep(0.33,0.74,after))
+	var roll_body := 0.0
+	var pitch := 0.0
+	var defending := not attacking and not capture
 	match kind:
+		P.SPY when defending:
+			roll_body = 14 * yield_arm
+			side = 0.088 * guard
+			twist = -39 * guard + 22 * yield_arm
+			lean = 21 * guard
+			left = pivot(l,Vector3(-31*guard,12*guard,-13*yield_arm))
+			grip = wrist(left,Vector3(0.016,0.63,0.18),Vector3(0,15*guard,31*guard-55*yield_arm))
+			right = pivot(r,Vector3(-51*guard,0,-19*guard))
+		P.SCOUT, P.SERGEANT, P.COLONEL when defending:
+			# Keep both hands locked on the gun as it lifts across the chest.
+			var rifle := kind == P.SCOUT
+			var smg := kind == P.SERGEANT
+			var center := Vector3(0,0.64,0.181) if rifle else (Vector3(0,0.682,0.189) if smg else Vector3(0,0.593,0.196))
+			var angle := -29 if rifle else (18 if smg else -27)
+			left = pivot(center,Vector3(-12*yield_arm,0,angle*guard-19*yield_arm))
+			left.origin += Vector3(0,(0.133 if rifle else (0.076 if smg else 0.17))*guard-0.063*yield_arm,0.034*guard)
+			right = left
+			twist = (-19 if rifle else (12 if smg else 31))*guard
+			lean = (11 if rifle else (23 if smg else 4))*guard
+			roll_body = (-9 if smg else 6)*guard + (11 if rifle else (-12 if smg else -7))*yield_arm
+		P.MINER when defending:
+			roll_body = -15 * yield_arm
+			lean = 18*guard
+			twist = 15*guard
+			left = pivot(l,Vector3(-35*guard,21*guard,-26*yield_arm))
+			right = pivot(r,Vector3(-46*guard,-25*guard,23*yield_arm))
+			grip = wrist(left,Vector3(-0.158,0.58,0.17),Vector3(12*guard,0,-39*guard+58*yield_arm))
+		P.LIEUTENANT, P.MARSHAL when defending:
+			var high := kind == P.MARSHAL
+			roll_body = (-6 if high else 11) * yield_arm
+			var hand := Vector3(0.236,0.587,0.132) if high else Vector3(0.193,0.575,0.128)
+			right = pivot(r,Vector3((-62 if high else -34)*guard,-11*guard,29*yield_arm))
+			grip = wrist(right,hand,Vector3(10*guard,-9*guard,(92 if high else 51)*guard-48*yield_arm))
+			left = pivot(l,Vector3(-26*guard,0,-20*yield_arm))
+			twist = (-13 if high else -26)*guard
+			lean = (4 if high else 12)*guard
+		P.CAPTAIN when defending:
+			right = pivot(r,Vector3(-9,-12,6)*guard)
+			left = pivot(l,Vector3(-68*guard,31*guard,-28*yield_arm))
+			twist = 33*guard - 29*yield_arm
+			lean = 15*guard
+		P.MAJOR when defending:
+			left = pivot(Vector3(0,0.756,0),Vector3(-53*guard+34*yield_arm,0,15*guard))
+			right = left
+			twist = -21*guard + 24*yield_arm
+			lean = 12*guard
+		P.GENERAL when defending:
+			twist = 24*guard
+			roll_body = -18 * yield_arm
+			left = pivot(l,Vector3(-47*guard,11*guard,-20*yield_arm))
+			grip = wrist(left,Vector3(-0.175,0.562,0.144),Vector3(-12*guard,0,40*guard-47*yield_arm))
+			right = pivot(r,Vector3(-37*guard,-17*guard,0))
+		P.FLAG:
+			roll_body = 5 * kick - 37 * fall
+			lean = -9 * fall
+		P.BOMB:
+			if disarm:
+				twist = -32 * smoothstep(-0.13,0.08,after) + 7*kick
+				lean = 9 * kick
+			else:
+				lean = 5 * sin(time * 68) * load_up - 13 * pulse(after,0,0.22)
+		_ when capture:
+			pass
 		P.SPY:
 			# Draw the dagger back, sidestep and drive the point straight ahead.
 			side = 0.115 * load_up - 0.035 * action
@@ -105,9 +190,6 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 			var recoil := pulse(after, 0.0, 0.083 if burst else 0.18)
 			if burst:
 				recoil += pulse(after, BURST, 0.083) + pulse(after, 2 * BURST, 0.083)
-			if not attacking:
-				aim *= 0.42
-				recoil = 0.0
 			var angle := -90.0 if rifle else 90.0
 			var roll := -33.5 if rifle else (13.9 if burst else 24.0)
 			twist = angle * 0.54 * aim
@@ -154,7 +236,7 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 			twist = -17 * load_up + 12 * action
 			lean = 8 * action
 		P.MAJOR:
-			var consult := smoothstep(0.17,0.52,time) * hold * (1.0 if attacking else 0.6)
+			var consult := smoothstep(0.17,0.52,time) * hold
 			left = pivot(Vector3(0,0.756,0),Vector3(-43 * consult + 26 * action,0,13 * load_up))
 			right = left
 			twist = 23 * load_up - 18 * action
@@ -168,28 +250,32 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 			left = pivot(l,Vector3(-36 * action,0,-16 * action))
 			grip = wrist(left,Vector3(-0.175,0.562,0.144),Vector3(-69 * action,0,0))
 			twist = 14 * sin((time-0.58)*10) * scan + 13 * action
-		P.FLAG:
-			lean = 30 * fall
-		P.BOMB:
-			twist = 120 * fall
-			if not disarm:
-				lean = 5 * sin(time * 68) * load_up
-	if lost and not capture and kind != P.BOMB:
-		lean -= 27 * kick + 6 * fall
-		advance -= 0.105 * fall
+	if defending and kind != P.BOMB:
+		look = -0.78 * twist
+		pitch = 9 * guard
+	if lost and kind not in [P.BOMB,P.FLAG]:
+		# A slash turns the shoulders, overhead fire compresses the stance.
+		var overhead := incoming in [P.CAPTAIN,P.MAJOR,P.GENERAL,P.MARSHAL]
+		var lateral := incoming in [P.LIEUTENANT,P.MINER]
+		lean += (12 if overhead else -23) * kick + 16 * slump
+		twist += (26 if lateral else -12) * kick
+		roll_body += (-15 if lateral else 8) * kick - 9 * slump
+		pitch += (9 if overhead else -11) * pulse(after,0.018,0.19) + 22 * slump
+		advance -= (0.145 if incoming == P.BOMB else 0.065) * smoothstep(0,0.14,after)
 	# Keep both bases inside their rings even during a simultaneous lunge.
 	var step := minf(advance,0.095)
-	var body := pivot(Vector3(0,0.49,0), Vector3(lean,twist,0))
+	var hinge := Vector3(-0.156,0.38,0) if kind == P.FLAG else Vector3(0,0.49,0)
+	var body := pivot(hinge, Vector3(lean,twist,roll_body))
 	body.origin.z += advance - step
 	view.position = origin + direction * step + direction.cross(Vector3.UP) * side
 	view.rotation.y = lerp_angle(initial_yaw, yaw, turn)
-	material.set_shader_parameter("head",pivot(Vector3(0,0.84,0),Vector3(0,look,0)))
+	material.set_shader_parameter("head",pivot(Vector3(0,0.84,0),Vector3(pitch,look,0)))
 	material.set_shader_parameter("grip", grip)
 	material.set_shader_parameter("optics", optics)
 	material.set_shader_parameter("left_arm", left)
 	material.set_shader_parameter("right_arm", right)
 	material.set_shader_parameter("torso", body)
-	material.set_shader_parameter("hit", kick * 0.65 if lost else 0.0)
+	material.set_shader_parameter("hit", 0.0 if capture or disarm else kick * 0.22)
 	if lost:
 		material.set_shader_parameter("age", after)
 		var rise := smoothstep(0.16,0.97,after)
