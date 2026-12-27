@@ -45,7 +45,7 @@ Mensagens JSON. Coordenadas canônicas: `x` 0..9 (colunas), `y` 0..9 (linhas). *
 | `room_create` | | Cria sala; responde `{type:"room", code}` |
 | `room_join` | `code` | Entra na sala do amigo (o criador é Azul) |
 | `room_cancel` | | Cancela a sala criada |
-| `setup_progress` | `matchId`, `cells` (índices y × 10 + x) | Substitui as casas ocupadas na sua zona e atualiza o rival, sem patentes nem IDs privados |
+| `setup_progress` | `matchId`, `cells` (índices y × 10 + x), `exchange` opcional (duas coordenadas ocupadas) | Substitui as casas ocupadas na sua zona e atualiza o rival, sem patentes nem IDs privados |
 | `setup_shuffle` | | Sorteia seu exército de novo |
 | `setup_swap` | `a`, `b` (`{x,y}`) | Troca duas fichas suas |
 | `setup_ready` | | Confirma. Com os dois confirmados, a partida começa |
@@ -64,6 +64,7 @@ Mensagens JSON. Coordenadas canônicas: `x` 0..9 (colunas), `y` 0..9 (linhas). *
 - `move` `{move:{ply, team, from, to, attackerType, defenderType, outcome, message}}`: enviado aos dois antes do
   `state`. Em combate, as duas patentes aparecem aqui para o duelo; depois voltam a ficar ocultas no `state`.
   `outcome`: `move|attacker_wins|defender_wins|tie`.
+- `setup_exchange` `{matchId, a, b}` informa uma troca visual entre duas casas ocupadas do rival durante a preparação. A confirmação da formação não gera esses eventos.
 - `opponent_connection` `{connected, timeoutSeconds?}`.
 - `error` `{code, message}`.
 

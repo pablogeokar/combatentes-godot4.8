@@ -3,6 +3,7 @@ extends Node
 signal changed
 signal movement_started(from: Vector2i, to: Vector2i, swapping: bool)
 signal duel_started(attacker: PieceData, defender: PieceData, result: Dictionary)
+signal opponent_exchange(a: Vector2i, b: Vector2i)
 signal online_match_found
 signal notice(text: String)
 enum Phase { SETUP, PLAY, MOVING, DUEL, GAME_OVER }
@@ -280,6 +281,11 @@ func _begin_motion(from: Vector2i, to: Vector2i) -> void:
 	selected = from
 	target = to
 	phase = Phase.MOVING
+	if online and swapping and Network.connected:
+		# The occupied squares are unchanged. Send only the public gesture,
+		# never the private swaps used later to commit the full formation.
+		Network.send({"type": "setup_progress", "matchId": _last_state.matchId,
+			"cells": _published_cells, "exchange": [_wire(from), _wire(to)]})
 	if online and not swapping:
 		_motion_done = false
 		Network.send({"type": "move", "from": _wire(from), "to": _wire(to)})
@@ -365,8 +371,7 @@ func _ai(match_board: BoardLogic) -> void:
 		request_move(move[0], move[1])
 
 # ---------------- Online ----------------
-# Send only occupied squares, in board order. Selecting or exchanging pieces
-# on two occupied squares must not reveal any change to the other player.
+# Publish occupancy in board order, independent of rank and selection.
 func _publish_progress() -> void:
 	if not online or not can_edit() or not Network.connected or _last_state.is_empty():
 		return
@@ -429,6 +434,11 @@ func _on_message(msg: Dictionary) -> void:
 			_on_state(msg)
 		"move":
 			_on_move(msg.move)
+		"setup_exchange":
+			if online and phase in [Phase.SETUP, Phase.MOVING] and _last_state.view.phase == "setup" and msg.matchId == _last_state.matchId:
+				var a := to_local(Vector2i(msg.a.x, msg.a.y))
+				var b := to_local(Vector2i(msg.b.x, msg.b.y))
+				opponent_exchange.emit(a, b)
 		"opponent_connection":
 			if online:
 				opponent_connected = msg.connected

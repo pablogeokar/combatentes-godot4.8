@@ -20,6 +20,11 @@ let lastPly = -1;
 ws.onopen = () => ws.send(JSON.stringify({ type: 'queue_join' }));
 ws.onmessage = (e) => {
   const msg = JSON.parse(String(e.data));
+  if (msg.type === 'setup_exchange' && process.argv.includes('--progress')) {
+    // Mirror the gesture on our two occupied squares, without any piece data.
+    return ws.send(JSON.stringify({ type: 'setup_progress', matchId: msg.matchId,
+      cells: [60, 61], exchange: [{ x: 0, y: 6 }, { x: 1, y: 6 }] }));
+  }
   if (msg.type !== 'state') return;
   const v = msg.view;
   // In the end-to-end test, acknowledge each placement by changing our visible squares.
@@ -27,7 +32,7 @@ ws.onmessage = (e) => {
     const rival = v.board.slice(0, 40).filter(Boolean);
     if (rival.some((piece: { type?: number }) => piece.type !== undefined)) throw new Error('Patente exposta');
     if (rival.length < 40) {
-      const cells = rival.length === 0 ? [] : rival.length === 1 ? [99] : [60, 61];
+      const cells = rival.length === 0 ? [] : rival.length === 1 ? (v.board[0] ? [99] : [94]) : [60, 61];
       return ws.send(JSON.stringify({ type: 'setup_progress', matchId: msg.matchId, cells }));
     }
   }

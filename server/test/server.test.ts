@@ -96,6 +96,13 @@ describe('servidor', () => {
     a.send({ ...progress, cells: [60, 99] });
     const draft = await b.next(m => m.type === 'state');
     expect(draft.view.board.slice(60).filter(Boolean)).toEqual([{ team: 'blue', id: -61 }, { team: 'blue', id: -100 }]);
+    const exchange = [{ x: 0, y: 6 }, { x: 9, y: 9 }];
+    a.send({ ...progress, cells: [60, 99], exchange });
+    expect(await b.next(m => m.type === 'setup_exchange')).toEqual({
+      type: 'setup_exchange', matchId: sa.matchId, a: exchange[0], b: exchange[1],
+    });
+    a.send({ ...progress, cells: [60, 99], exchange: [exchange[0], { x: 1, y: 6 }] });
+    await a.next(m => m.code === 'invalid_swap');
     b.send({ ...progress, cells: [39] });
     expect((await a.next(m => m.type === 'state')).view.board[39]).toEqual({ team: 'red', id: -40 });
     a.send({ ...progress, cells: [39] });

@@ -79,6 +79,13 @@ export class Match {
     return true;
   }
 
+  validateExchange(team: Team, a: Pos, b: Pos) {
+    this.requireSetup(team);
+    if ((a.x === b.x && a.y === b.y) ||
+        ![a, b].every(p => inZone(team, p) && this.occupied[team].has(p.y * SIZE + p.x)))
+      throw new GameError('invalid_swap', 'Escolha duas casas ocupadas da sua zona.');
+  }
+
   private indexStartingSquares() {
     this.board.cells.forEach((piece, i) => {
       if (piece) this.publicIds.set(piece.id, -1 - i);

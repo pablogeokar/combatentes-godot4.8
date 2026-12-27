@@ -24,6 +24,12 @@ const MAX_ZOOM := 1.38
 
 const GOLD := Color("#ffdb69")
 var views: Dictionary[Vector2i, MeshInstance3D] = {}
+var placements: Dictionary[Vector2i, Tween] = {}
+var withdrawals: Dictionary[Vector2i, MeshInstance3D] = {}
+const PIECE_SCALE := Vector3(1, 0.86, 1)
+const DROP_TIME := 0.27
+const SETTLE_TIME := 0.13
+const PICKUP_TIME := 0.34
 var motion: Tween
 var hover := Vector2i(-1, -1)
 var moves: Array[Vector2i] = []
@@ -46,6 +52,7 @@ func _ready() -> void:
 	$Map.texture = stage.get_texture()
 	GameManager.changed.connect(refresh)
 	GameManager.movement_started.connect(_animate)
+	GameManager.opponent_exchange.connect(_opponent_exchange)
 	mouse_exited.connect(_hover.bind(GameManager.NONE))
 
 func fit_view(bounds: Vector2) -> void:
@@ -198,6 +205,9 @@ func cell_at(point: Vector2) -> Vector2i:
 	return cell
 
 func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
+	# A swap can start before either piece has landed.
+	_finish_placement(from)
+	_finish_placement(to)
 	if swapping:
 		rig.release_focus()
 	halo.visible = false
@@ -211,9 +221,11 @@ func _animate(from: Vector2i, to: Vector2i, swapping: bool) -> void:
 		# Leave part of the defender visible until the duel takes over.
 		end = end.move_toward(Board.cell_center(from), 0.96)
 	motion = create_tween().set_parallel(true)
-	_slide(views[from], end, duration, swapping, attack)
 	if swapping:
-		_slide(views[to], Board.cell_center(from), duration, true)
+		_carry(motion, views[from], to, true)
+		_carry(motion, views[to], from, true)
+	else:
+		_slide(views[from], end, duration, attack)
 	motion.chain().tween_callback(GameManager.movement_finished)
 
 # Transform only the board canvas. The HUD and duel stay in screen space.
@@ -225,10 +237,9 @@ func _frame_piece(focus: Vector2, amount: float) -> void:
 	$Map.scale = Vector2.ONE * zoom
 	queue_redraw()
 
-func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, attack := false) -> void:
+func _slide(view: MeshInstance3D, end: Vector3, duration: float, attack: bool) -> void:
 	var start := view.position
-	var side := (end - start).normalized().cross(Vector3.UP) * 0.45 if curved else Vector3.ZERO
-	var follow := follow_moves and not curved
+	var follow := follow_moves
 	var ramp := CAMERA_TIME if follow else 0.0
 	var total := duration + 2.0 * ramp
 	var tracking := follow and (selection == GameManager.selected or rig.amount > 0)
@@ -236,22 +247,17 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 	var initial := rig.amount
 	var local_turn := GameManager.turn == GameManager.BLUE
 	# Movimento normal: a peça é arrastada rente ao chão e deixa poeira e marcas.
-	# A troca do posicionamento segue em arco, por cima das outras peças.
-	var hop := 0.29 if curved else 0.0
-	if not curved:
-		trail.begin(start)
+	trail.begin(start)
 	if tracking:
 		rig.begin_tracking()
 		if initial == 0 or not local_turn:
 			rig.targets.clear()
 	var update := func(elapsed: float) -> void:
 		var t := smoothstep(ramp * 0.65, total - ramp * 0.65, elapsed)
-		var lift := sin(PI * t)
-		view.position = start.lerp(end, t) + (side + Vector3.UP * hop) * lift
-		if not curved:
-			trail.follow(view.position, t > 0.0 and t < 1.0)
-			if elapsed >= total:
-				trail.finish()
+		view.position = start.lerp(end, t)
+		trail.follow(view.position, t > 0.0 and t < 1.0)
+		if elapsed >= total:
+			trail.finish()
 		queue_redraw()
 		if tracking and follow_moves:
 			var enter := smoothstep(0.0, ramp, elapsed)
@@ -266,6 +272,150 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 			var amount := smoothstep(0.0, ramp, minf(elapsed, total - elapsed))
 			_frame_piece(_project(view.position), amount)
 	motion.tween_method(update, 0.0, total, total)
+
+# Lift before crossing intervening pieces, then lower onto the destination.
+# Neither timing nor trajectory depends on the private piece type.
+func _carry(tween: Tween, view: MeshInstance3D, to: Vector2i, exchange: bool) -> void:
+	var start := view.position
+	var end := Board.cell_center(to)
+	var delta := (end - start).slide(Vector3.UP)
+	var distance := delta.length()
+	var across := delta.normalized().cross(Vector3.UP)
+	var duration := 0.36 + minf(distance, 8.0) * 0.045
+	var height := 1.13 if distance > 1.5 else (0.62 if exchange else 0.43)
+	var initial_scale := view.scale
+	var initial_rotation := view.rotation
+	var rest := Vector3(0, deg_to_rad(-24 if to.y >= 6 else 12), 0)
+	view.show()
+	var update := func(t: float) -> void:
+		var travel := smoothstep(0.18, 0.82, t)
+		var lift := smoothstep(0.0, 0.30, t) - smoothstep(0.70, 1.0, t)
+		var swing := sin(PI * travel)
+		view.position = start.lerp(end, travel)
+		view.position.y = lerpf(start.y, end.y, t) + lift * maxf(0.0, height - start.y * (1.0 - t))
+		if exchange:
+			view.position += across * 0.49 * swing
+		view.rotation = initial_rotation.lerp(rest, t) + Vector3(0, 0.13, 0.07 * (1.0 - 2.0 * travel)) * lift
+		view.scale = initial_scale.lerp(PIECE_SCALE, smoothstep(0, 0.3, t))
+		queue_redraw()
+	tween.tween_method(update, 0.0, 1.0, duration)
+
+func _transfer(view: MeshInstance3D, to: Vector2i, exchange: bool) -> void:
+	views[to] = view
+	var tween := view.create_tween()
+	placements[to] = tween
+	_carry(tween, view, to, exchange)
+	tween.tween_callback(func() -> void:
+		placements.erase(to)
+		queue_redraw()
+	)
+
+func _opponent_exchange(a: Vector2i, b: Vector2i) -> void:
+	if a == b or not views.has(a) or not views.has(b) or a.y >= 4 or b.y >= 4:
+		return
+	_finish_placement(a)
+	_finish_placement(b)
+	var first := views[a]
+	var second := views[b]
+	_transfer(first, b, true)
+	_transfer(second, a, true)
+
+func _detect_transfer() -> void:
+	# A move changes exactly one source and one destination in the same zone.
+	var grid := GameManager.board.grid
+	if grid.size() != views.size():
+		return
+	var from := GameManager.NONE
+	for cell in views:
+		if not grid.has(cell):
+			if from != GameManager.NONE:
+				return
+			from = cell
+	if from == GameManager.NONE:
+		return
+	for to in grid:
+		if not views.has(to) and (from.y >= 6) == (to.y >= 6):
+			var view := views[from]
+			if placements.has(from):
+				placements[from].kill()
+				placements.erase(from)
+			views.erase(from)
+			_transfer(view, to, false)
+			return
+
+func _finish_placement(cell: Vector2i) -> void:
+	if not placements.has(cell):
+		return
+	placements[cell].kill()
+	placements.erase(cell)
+	var view := views[cell]
+	view.visible = true
+	view.scale = PIECE_SCALE
+	view.position = Board.cell_center(cell)
+	view.rotation_degrees = Vector3(0, -24 if cell.y >= 6 else 12, 0)
+
+func _place(cell: Vector2i, delay: float) -> void:
+	var view := views[cell]
+	var center := Board.cell_center(cell)
+	var yaw := view.rotation.y
+	var side := 1.0 if cell.y >= 6 else -1.0
+	var tween := view.create_tween()
+	placements[cell] = tween
+	view.hide()
+	var update := func(elapsed: float) -> void:
+		var drop := minf(elapsed / DROP_TIME, 1.0)
+		var settle := clampf((elapsed - DROP_TIME) / SETTLE_TIME, 0.0, 1.0)
+		var lift := 1.0 - drop * drop
+		# The base catches one edge, rocks back slightly and comes to rest.
+		var bounce := 4.0 * settle * (1.0 - settle)
+		var tilt := side * (0.13 * lift - 0.033 * bounce)
+		view.show()
+		view.scale = PIECE_SCALE * lerpf(0.05, 1.0, smoothstep(0.0, 0.13, elapsed))
+		view.rotation = Vector3(0, yaw + side * 0.23 * lift, tilt)
+		view.position = center + Vector3(side * 0.10 * lift, 0.82 * lift + 0.034 * bounce, 0)
+		queue_redraw()
+	tween.tween_method(update, 0.0, DROP_TIME + SETTLE_TIME, DROP_TIME + SETTLE_TIME).set_delay(delay)
+	tween.tween_callback(func() -> void:
+		placements.erase(cell)
+		queue_redraw()
+	)
+
+func _finish_withdrawal(cell: Vector2i) -> void:
+	var view := withdrawals[cell]
+	withdrawals.erase(cell)
+	view.hide()
+	view.queue_free()
+
+func _withdraw(cell: Vector2i, delay: float) -> void:
+	# Detach the visual from the playable cell immediately. Keep the original
+	# mesh (including the opponent's sentinel) and its current pose in flight.
+	var view := views[cell]
+	views.erase(cell)
+	if placements.has(cell):
+		placements[cell].kill()
+		placements.erase(cell)
+		if not view.visible:
+			view.queue_free()
+			return
+		delay = 0.0
+	withdrawals[cell] = view
+	var start := view.position
+	var rotation_start := view.rotation
+	var size_start := view.scale
+	var side := 1.0 if cell.y >= 6 else -1.0
+	var end := Board.cell_center(cell) + Vector3(side * 0.12, 0.92, side * 0.18)
+	var update := func(t: float) -> void:
+		var lift := smoothstep(0.04, 1.0, t)
+		var tip := smoothstep(0.0, 0.42, t)
+		view.position = start.lerp(end, lift) + Vector3.UP * 0.045 * tip
+		view.rotation = rotation_start + side * Vector3(-0.08 * lift, 0.24 * lift, 0.12 * tip)
+		view.scale = size_start * lerpf(1.0, 0.015, smoothstep(0.43, 1.0, t))
+	var tween := view.create_tween()
+	tween.tween_method(update, 0.0, 1.0, PICKUP_TIME).set_delay(delay)
+	tween.tween_callback(func() -> void:
+		if withdrawals.get(cell) == view:
+			_finish_withdrawal(cell)
+	)
 
 func refresh() -> void:
 	if motion and motion.is_running():
@@ -296,20 +446,41 @@ func refresh() -> void:
 			rig.inspect(Board.cell_center(selection), destinations)
 		elif game.turn == game.BLUE or game.phase != game.Phase.PLAY:
 			rig.release_focus()
+	var setup := game.phase == game.Phase.SETUP
+	for cell in withdrawals.keys():
+		if not setup or game.board.grid.has(cell):
+			_finish_withdrawal(cell)
+	if setup:
+		_detect_transfer()
+	var clearing := views.size() - game.board.grid.size() > 1
 	for cell in views.keys():
+		if not setup:
+			_finish_placement(cell)
 		if not game.board.grid.has(cell):
-			views[cell].queue_free()
-			views.erase(cell)
+			if setup:
+				var row := mini(cell.y, 9 - cell.y)
+				_withdraw(cell, ((3 - row) * 0.04 + (9 - cell.x) * 0.008) if clearing else 0.0)
+			else:
+				views[cell].queue_free()
+				views.erase(cell)
+	var batch := game.board.grid.size() - views.size() > 1
 	for cell in game.board.grid:
-		if not views.has(cell):
+		var added := not views.has(cell)
+		if added:
 			var view := MeshInstance3D.new()
 			units.add_child(view)
 			views[cell] = view
 		var piece := game.board.grid[cell]
 		views[cell].mesh = models.model(piece)
-		views[cell].scale.y = 0.86
+		if placements.has(cell):
+			continue
+		views[cell].scale = PIECE_SCALE
 		views[cell].position = Board.cell_center(cell)
 		views[cell].rotation_degrees.y = -24 if piece.team == game.BLUE else 12
+		if added and game.phase == game.Phase.SETUP and (game.online or piece.team == game.BLUE):
+			# A short wave across the rows, independent of rank or insertion order.
+			var row := mini(cell.y, 9 - cell.y)
+			_place(cell, (row * 0.045 + cell.x * 0.009) if batch else 0.0)
 	queue_redraw()
 
 func _outline(cell: Vector2i, color: Color, width: float) -> void:
@@ -356,6 +527,8 @@ func _draw() -> void:
 	if hover != game.selected and game.board.is_in_bounds(hover) and not game.board.is_lake(hover):
 		_outline(hover, Color("#bdfff8cb"), 2)
 	for cell in views:
+		if placements.has(cell):
+			continue
 		var piece: PieceData = game.board.grid.get(cell)
 		if not piece:
 			continue

@@ -38,6 +38,73 @@ func run() -> void:
 	var game := root.get_node("GameManager")
 	var net := root.get_node("Network")
 	net.connected = true
+	# Um novo estado não deve interromper as peças que ainda estão descendo.
+	var setup := {"ready": {"self": false, "opponent": false}}
+	var home := Vector2i(4, 6)
+	var away := Vector2i(5, 3)
+	var draft := {home: cell(1, "blue", 2), Vector2i(5, 6): cell(2, "blue", 2)}
+	game._on_message(state("blue", "setup", "blue", 0, draft, setup))
+	var preview := load("res://scenes/board/board_2d.tscn").instantiate() as Control
+	root.add_child(preview)
+	preview.refresh()
+	game.choose(PieceData.PieceType.SCOUT)
+	game.click(home, false)
+	var drop: Tween = preview.placements[home]
+	drop.custom_step(0.15)
+	var height: float = preview.views[home].position.y
+	check(height > 0, "peça local desce de cima")
+	draft[away] = cell(-36, "red")
+	game._on_message(state("blue", "setup", "blue", 0, draft, setup))
+	check(preview.views[home].position.y == height and preview.placements[home] == drop, "mantém animação local")
+	var remote: Tween = preview.placements[away]
+	remote.custom_step(0.15)
+	check(preview.views[away].mesh == preview.models.hidden and preview.views[away].position.y > 0, "sentinela desce oculta")
+	var sentinel: MeshInstance3D = preview.views[away]
+	var midair := sentinel.transform
+	draft.erase(away)
+	game._on_message(state("blue", "setup", "blue", 0, draft, setup))
+	check(not remote.is_valid() and not preview.views.has(away), "retirada cancela animação")
+	check(preview.withdrawals.get(away) == sentinel and sentinel.transform == midair, "retirada continua da posição atual")
+	check(sentinel.mesh == preview.models.hidden, "mantém sentinela oculta na retirada")
+	draft[away] = cell(-36, "red")
+	game._on_message(state("blue", "setup", "blue", 0, draft, setup))
+	check(sentinel.is_queued_for_deletion() and not preview.withdrawals.has(away), "reposição cancela a retirada anterior")
+	preview.placements[away].custom_step(0.5)
+	drop.custom_step(0.4)
+	check(preview.placements.is_empty() and is_zero_approx(preview.views[home].position.y), "pousa na casa")
+	var destination := Vector2i(0, 6)
+	var moving: MeshInstance3D = preview.views[home]
+	game.click(home, false)
+	game.click(destination, false)
+	preview.placements[destination].custom_step(0.27)
+	check(moving.position.y > 1 and absf(moving.position.x + 2.5) < 0.01, "passa por cima das casas intermediárias")
+	var before := moving.transform
+	game.click(destination, false)
+	game.click(home, false)
+	check(moving.transform == before and preview.views[home] == moving, "redireciona sem saltar nem duplicar a peça")
+	preview.placements[home].custom_step(1.0)
+	check(moving.position.is_equal_approx(Vector3(-0.5, 0, 1.5)) and preview.withdrawals.is_empty(), "retorna ao centro sem retirada")
+	var adjacent := Vector2i(5, 6)
+	game.choose(PieceData.PieceType.SCOUT)
+	game.click(adjacent, false)
+	game.click(adjacent, false)
+	game.click(home, false)
+	check(preview.placements.is_empty() and preview.motion.is_valid(), "troca assume a animação")
+	preview.motion.custom_step(1.0)
+	check(preview.placements.is_empty(), "troca não repete a queda")
+	var local_view: MeshInstance3D = preview.views[home]
+	var rival_view: MeshInstance3D = preview.views[away]
+	game.click(home, false)
+	game.remove_selected()
+	draft.erase(away)
+	game._on_message(state("blue", "setup", "blue", 0, draft, setup))
+	check(preview.withdrawals.size() == 2 and game.reserve.size() == 1, "reserva atualizada durante retiradas simultâneas")
+	await create_timer(0.12).timeout
+	check(local_view.position.y > 0 and rival_view.position.y > 0, "as peças dos dois lados sobem")
+	await create_timer(0.32).timeout
+	check(preview.withdrawals.is_empty() and not is_instance_valid(local_view) and not is_instance_valid(rival_view), "remove as duas miniaturas ao terminar")
+	preview.free()
+	game.online = false
 	# --- Perspectiva vermelha: coordenadas giram e os times se invertem ---
 	game._on_message({"type": "hello", "rules": {"scoutLongAttack": true}})
 	game._on_message(state("red", "setup", "blue", 0, {
