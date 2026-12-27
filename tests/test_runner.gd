@@ -274,7 +274,9 @@ func run() -> void:
 	check(map.get_rect().position.x <= 0 and map.position.x + map.size.x * map.scale.x >= 760, "sem margem vazia")
 	check(not main.get_node("HUD").visible and main.match_bar.visible, "barra de partida sem painel lateral")
 	check(main.match_bar.get_global_rect().end.y <= main.get_node("Board2D").get_global_rect().position.y + 1, "barra acima do tabuleiro")
-	check(moving.position.z < initial.z and moving.position.z > initial.z - 1 and moving.position.y > 0, "posição intermediária")
+	check(moving.position.z < initial.z and moving.position.z > initial.z - 1 and is_zero_approx(moving.position.y), "posição intermediária rente ao chão")
+	var trail = main.get_node("Board2D").trail
+	check(trail.mark != null and trail.mark.visible and trail.dust.emitting, "poeira e marca durante o arrasto")
 	check(game.selected == a and game.ply == 0, "bloqueio em movimento")
 	await game.changed
 	check(game.turn == RED, "turno da IA")
