@@ -87,7 +87,19 @@ func run() -> void:
 				check(fighter.smoke.visible, "fumaça acompanha a transformação")
 			else:
 				check(fighter.view.material_override == fighter.solid and not fighter.smoke, "vencedor permanece sólido")
-		duel.timeline.custom_step(0.99)
+		duel.timeline.custom_step(0.42)
+		for fighter in duel.fighters:
+			if fighter.piece == result.winner:
+				check(fighter.cheer > 0.95 and fighter.ring.scale.x > 1, "destaque do vencedor")
+				var torso: Transform3D = fighter.material.get_shader_parameter("torso")
+				var head: Transform3D = fighter.material.get_shader_parameter("head")
+				check(torso != Transform3D.IDENTITY or head != Transform3D.IDENTITY, "gesto de vitória")
+				check(duel.effect.light.light_energy > 0.0, "luz na comemoração")
+			else:
+				check(is_zero_approx(fighter.cheer), "sem comemoração na derrota ou empate")
+		duel.timeline.custom_step(0.57)
+		for fighter in duel.fighters:
+			check(is_zero_approx(fighter.cheer) and fighter.ring.scale == Vector3.ONE, "fim da comemoração")
 		check(not arena.visible, "arena recolhida no retorno")
 		for fighter in duel.fighters:
 			if fighter.lost:
@@ -105,7 +117,7 @@ func run() -> void:
 	game.start()
 	game.request_move(FROM,TO)
 	board.motion.custom_step(2.0)
-	duel.timeline.custom_step(1.46)
+	duel.timeline.custom_step(1.87)
 	var interrupted_smoke: MeshInstance3D = duel.fighters[1].smoke
 	var interrupted_arena: Node3D = duel.arena
 	game.reset()

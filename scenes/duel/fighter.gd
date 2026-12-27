@@ -18,6 +18,9 @@ var yaw: float
 var lost: bool
 var attacking := true
 var incoming: P = P.SCOUT
+var cheer := 0.0
+var victory_turn := 0.0
+var team_color: Color
 var ring := MeshInstance3D.new()
 
 func _init(node: MeshInstance3D, data: PieceData, mesh: ArrayMesh, facing: Vector3, defeated: bool) -> void:
@@ -44,6 +47,7 @@ func _init(node: MeshInstance3D, data: PieceData, mesh: ArrayMesh, facing: Vecto
 	var enamel := StandardMaterial3D.new()
 	enamel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	enamel.albedo_color = Color("ff5742") if piece.team == PieceData.Team.RED else Color("49bbff")
+	team_color = enamel.albedo_color
 	rim.material = enamel
 	ring.mesh = rim
 	view.add_child(ring)
@@ -262,13 +266,93 @@ func pose(time: float, impact: float, capture: bool, disarm: bool) -> void:
 		roll_body += (-15 if lateral else 8) * kick - 9 * slump
 		pitch += (9 if overhead else -11) * pulse(after,0.018,0.19) + 22 * slump
 		advance -= (0.145 if incoming == P.BOMB else 0.065) * smoothstep(0,0.14,after)
+	# Begin after the weapon settles. The winner can move to the captured square
+	# while celebrating, with the original pose restored before the camera exits.
+	cheer = 0.0
+	if not lost and after >= 0.54:
+		cheer = smoothstep(0.54,0.81,after) * (1.0 - smoothstep(1.04,1.42,after))
+		var accent := pulse(after,0.70,0.28)
+		var nod := pulse(after,0.86,0.36)
+		var lift := cheer + 0.12 * accent
+		lean = -7 * lift
+		pitch = -6 * cheer + 11 * nod
+		match kind:
+			P.SPY:
+				# Quiet bow with the dagger tucked across the chest.
+				twist = -23 * cheer
+				lean = 14 * nod
+				pitch = 15 * nod
+				left = pivot(l,Vector3(-18,0,12)*lift)
+				grip = wrist(left,Vector3(0.016,0.63,0.18),Vector3(0,0,-37)*lift)
+				right = pivot(r,Vector3(12,0,10)*cheer)
+			P.SCOUT:
+				# Present the rifle vertically, both hands on the stock.
+				left = pivot(Vector3(0,0.64,0.181),Vector3(0,0,49)*lift)
+				left.origin += Vector3(0.17,0.137,0.022)*lift
+				right = left
+				look = 18 * cheer
+			P.MINER:
+				# Two triumphant pumps of the wrench.
+				var pump := lift - 0.42 * pulse(after,0.84,0.22) + 0.12 * pulse(after,1.0,0.18)
+				left = pivot(l,Vector3(-85,0,-26)*pump)
+				grip = wrist(left,Vector3(-0.158,0.58,0.17),Vector3(0,0,17)*pump)
+				right = pivot(r,Vector3(-20,0,21)*cheer)
+				roll_body = -9 * pump
+			P.SERGEANT:
+				# Raise the gun broadside above the helmet.
+				left = pivot(Vector3(0,0.756,0),Vector3(-80,0,12)*lift)
+				left.origin += Vector3(0,0.176,0.104)*lift
+				right = left
+				lean = -12 * lift
+			P.LIEUTENANT:
+				right = pivot(r,Vector3(-54,0,14)*lift)
+				grip = wrist(right,Vector3(0.193,0.575,0.128),Vector3(0,0,-53*lift+41*nod))
+				left = pivot(l,Vector3(19,0,-11)*cheer)
+				twist = -18 * cheer
+			P.CAPTAIN:
+				# Keep the radio at the ear and raise the free fist.
+				right = pivot(r,Vector3(-10,-12,6)*cheer)
+				left = pivot(l,Vector3(-126,0,-28)*(lift-0.21*nod))
+				roll_body = -8 * lift
+			P.MAJOR:
+				left = pivot(Vector3(0,0.756,0),Vector3(-58,0,-12)*lift)
+				right = left
+				twist = 24 * cheer - 18 * nod
+				pitch = 16 * nod
+			P.COLONEL:
+				left = pivot(Vector3(0,0.593,0.196),Vector3(0,0,-32)*lift)
+				left.origin += Vector3(-0.066,0.106,0.015)*lift
+				right = left
+				twist = -25 * cheer
+				look = 33 * cheer
+				pitch = -12 * lift
+			P.GENERAL:
+				# Salute with the free hand, keeping the cane planted.
+				right = pivot(r,Vector3(-81,16,0)*lift)
+				lean = 0
+				pitch = -4 * cheer + 14 * nod
+			P.MARSHAL:
+				right = pivot(r,Vector3(-105,0,21)*lift)
+				grip = wrist(right,Vector3(0.236,0.587,0.132),Vector3(16,0,-23)*lift)
+				left = pivot(l,Vector3(-18,22,0)*cheer)
+				twist = 12 * cheer
+				pitch = -15 * lift + 12 * nod
+			P.BOMB:
+				# A mechanical double rock while the pedestal stays grounded.
+				lean = 0
+				twist = 39 * cheer - 31 * nod
+				roll_body = 13 * accent - 11 * nod
 	# Keep both bases inside their rings even during a simultaneous lunge.
 	var step := minf(advance,0.095)
 	var hinge := Vector3(-0.156,0.38,0) if kind == P.FLAG else Vector3(0,0.49,0)
 	var body := pivot(hinge, Vector3(lean,twist,roll_body))
 	body.origin.z += advance - step
 	view.position = origin + direction * step + direction.cross(Vector3.UP) * side
-	view.rotation.y = lerp_angle(initial_yaw, yaw, turn)
+	view.rotation.y = lerp_angle(initial_yaw, yaw, turn) + victory_turn * cheer
+	if not lost:
+		var enamel := ring.mesh.material as StandardMaterial3D
+		enamel.albedo_color = team_color.lerp(Color("ffda62"),cheer)
+		ring.scale = Vector3.ONE * (1.0 + 0.09 * cheer)
 	material.set_shader_parameter("head",pivot(Vector3(0,0.84,0),Vector3(pitch,look,0)))
 	material.set_shader_parameter("grip", grip)
 	material.set_shader_parameter("optics", optics)

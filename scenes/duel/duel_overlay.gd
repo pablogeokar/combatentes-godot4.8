@@ -75,6 +75,7 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	fighters.append(Fighter.new(a,attacker,board.models.castings[attacker.special_type],axis,result.winner != attacker))
 	fighters.append(Fighter.new(b,defender,board.models.castings[defender.special_type],-axis,result.winner != defender))
 	for fighter in fighters:
+		fighter.victory_turn = fighter.direction.signed_angle_to(side, Vector3.UP) * 0.86
 		fighter.incoming = defender.special_type if fighter == fighters[0] else attacker.special_type
 		fighter.attacking = (not fighter.lost or result.tie) and not result.flag_captured
 		tags.append(_rank_tag(fighter.piece))
@@ -133,6 +134,11 @@ func _frame(t: float) -> void:
 	if not survivor.lost:
 		survivor.view.position = survivor.view.position.lerp(fighters[1].origin,smoothstep(ADVANCE,1.95,t))
 	effect.sample(t - IMPACT)
+	for fighter in fighters:
+		if fighter.cheer > 0.0:
+			effect.light.position = fighter.view.position + side * 0.82 + Vector3.UP * 1.16
+			effect.light.light_color = Color("ffebbf")
+			effect.light.light_energy = 1.25 * fighter.cheer
 	if follow:
 		_camera(t)
 	_position_tags(t)
@@ -176,7 +182,7 @@ func _position_tags(t: float) -> void:
 		var head := bounds.position + point / Vector2(board.stage.size) * bounds.size
 		var pos := head - Vector2(tag.size.x / 2, tag.size.y + 20)
 		tag.position = pos.clamp(area.position,area.end - tag.size).round()
-		tag.modulate.a = 1.0 - smoothstep(IMPACT + 0.44, IMPACT + 0.72, t) if fighter.lost else 1.0
+		tag.modulate.a = 1.0 - smoothstep(IMPACT + 0.44, IMPACT + 0.72, t)
 		tag.visible = tag.modulate.a > 0
 	# At shallow separation, share the available space around the midpoint.
 	var left := tags[0]
@@ -202,7 +208,7 @@ func _camera(t: float) -> void:
 		var basis := Basis.from_euler(Vector3(-rig.angles.y,rig.angles.x,0) * PI/180)
 		wide = Transform3D(basis,basis * rig.overview)
 	# Interpolate the look point and distance, so both bases stay in frame throughout the orbit.
-	var aim := center.lerp(fighters[1].origin + Vector3.UP*0.39,0.65*smoothstep(1.45,1.92,t) if not outcome.tie else 0.0)
+	var aim := center.lerp(fighters[1].origin + Vector3.UP*0.39,0.85*smoothstep(1.39,1.94,t) if not outcome.tie else 0.0)
 	var direction := side.rotated(Vector3.UP,lerpf(-0.2,0.21,t/END)) + Vector3.UP * 0.45
 	var rotation := wide.basis.slerp(Basis.looking_at(-direction),weight)
 	var distance := (wide.origin - aim).dot(wide.basis.z)
