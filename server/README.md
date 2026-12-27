@@ -45,6 +45,7 @@ Mensagens JSON. Coordenadas canônicas: `x` 0..9 (colunas), `y` 0..9 (linhas). *
 | `room_create` | | Cria sala; responde `{type:"room", code}` |
 | `room_join` | `code` | Entra na sala do amigo (o criador é Azul) |
 | `room_cancel` | | Cancela a sala criada |
+| `setup_progress` | `matchId`, `cells` (índices y × 10 + x) | Substitui as casas ocupadas na sua zona e atualiza o rival, sem patentes nem IDs privados |
 | `setup_shuffle` | | Sorteia seu exército de novo |
 | `setup_swap` | `a`, `b` (`{x,y}`) | Troca duas fichas suas |
 | `setup_ready` | | Confirma. Com os dois confirmados, a partida começa |
@@ -56,7 +57,8 @@ Mensagens JSON. Coordenadas canônicas: `x` 0..9 (colunas), `y` 0..9 (linhas). *
 
 - `hello` `{user, rules:{scoutLongAttack}}`: logo após conectar.
 - `queue` `{status: "waiting"|"left"}`, `room` `{code}`.
-- `state` `{matchId, opponent:{id,username}, view}`: snapshot completo. `view` = `{phase: "setup"|"playing"|"finished", team, turn, ply, ready:{self,opponent}, board, winner, reason}`.
+- `state` `{matchId, opponent:{id,username,connected}, view}`: snapshot completo. `view` = `{phase: "setup"|"playing"|"finished", team, turn, ply, ready:{self,opponent}, board, winner, reason}`.
+  Na preparação, as fichas próprias representam a reserva inicial. O rival vê apenas as casas ocupadas, com identificadores públicos derivados da casa inicial. Ao confirmar, todas as 40 casas ficam ocupadas.
   Cada célula é `null` ou `{id, team, type?}`. `type` (1..12) só vem nas suas fichas; ao fim da
   partida vem em todas. `winner`: `blue|red|draw`; `reason`: `flag|no_moves|resign|abandon`.
 - `move` `{move:{ply, team, from, to, attackerType, defenderType, outcome, message}}`: enviado aos dois antes do

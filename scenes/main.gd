@@ -390,6 +390,11 @@ func refresh() -> void:
 	var turn_label := "Vez do adversário" if online else "Vez da IA"
 	status.add_theme_font_size_override("font_size", 19 if online and not setup else 25)
 	status.text = "Posicionamento" if setup else "Turno %02d  /  %s" % [1 + floori(game.ply / 2.0), "Sua vez" if game.turn == game.BLUE else turn_label]
+	if online and setup:
+		status.add_theme_font_size_override("font_size", 20)
+		status.text = "Adversário pronto" if game.ready_opponent else "Adversário · %d/40" % counts[1]
+		if not game.opponent_connected:
+			status.text = "Adversário offline"
 	if online:
 		heading.text = "ADVERSÁRIO    /    " + opponent if setup else "DIÁRIO DE CAMPO    /    " + opponent
 	else:

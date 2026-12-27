@@ -22,6 +22,15 @@ ws.onmessage = (e) => {
   const msg = JSON.parse(String(e.data));
   if (msg.type !== 'state') return;
   const v = msg.view;
+  // In the end-to-end test, acknowledge each placement by changing our visible squares.
+  if (process.argv.includes('--progress') && v.phase === 'setup' && !v.ready.self) {
+    const rival = v.board.slice(0, 40).filter(Boolean);
+    if (rival.some((piece: { type?: number }) => piece.type !== undefined)) throw new Error('Patente exposta');
+    if (rival.length < 40) {
+      const cells = rival.length === 0 ? [] : rival.length === 1 ? [99] : [60, 61];
+      return ws.send(JSON.stringify({ type: 'setup_progress', matchId: msg.matchId, cells }));
+    }
+  }
   if (v.phase === 'setup' && !v.ready.self) return void ws.send(JSON.stringify({ type: 'setup_ready' }));
   if (v.phase === 'finished') {
     console.log('bot: fim', v.winner, v.reason);

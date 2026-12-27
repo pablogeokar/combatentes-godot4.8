@@ -1,5 +1,7 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-/build/
+/build/web/
+/build/macos/
+/build/ios/
 /.agents/tmp/

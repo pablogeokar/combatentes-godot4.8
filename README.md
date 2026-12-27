@@ -166,7 +166,9 @@ bombas) e lembra das patentes que viu nos duelos. A memória depende do nível:
 3. Na **Sala de espera**:
    - **Buscar partida** entra na fila e joga contra o próximo jogador disponível.
    - **Criar sala para um amigo** gera um código. O amigo digita o código e toca em **Entrar**.
-4. Posicione as peças e confirme. A partida começa quando os dois confirmam.
+4. O tabuleiro começa vazio. Cada casa ocupada pelo adversário mostra uma Sentinela, sem revelar
+   a patente. Você pode acompanhar a contagem e ver quando o adversário estiver pronto ou desconectado.
+5. Posicione suas peças e confirme. A partida começa quando os dois confirmam.
 
 O servidor valida todas as jogadas e só envia as patentes que você pode ver. Se a conexão cair, o jogo
 reconecta sozinho. Quem não voltar em 60 segundos perde por abandono.

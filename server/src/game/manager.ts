@@ -16,6 +16,7 @@ export const clientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('room_create') }),
   z.object({ type: z.literal('room_join'), code: z.string().min(1).max(10) }),
   z.object({ type: z.literal('room_cancel') }),
+  z.object({ type: z.literal('setup_progress'), matchId: z.string(), cells: z.array(z.number().int().min(0).max(99)).max(40) }),
   z.object({ type: z.literal('setup_shuffle') }),
   z.object({ type: z.literal('setup_swap'), a: pos, b: pos }),
   z.object({ type: z.literal('setup_ready') }),
@@ -166,6 +167,10 @@ export class GameManager {
     const { match } = live;
 
     switch (msg.type) {
+      case 'setup_progress':
+        if (msg.matchId !== live.id) return;
+        if (!match.updateProgress(team, msg.cells)) return;
+        return this.sendState(live, this.opponent(team));
       case 'setup_shuffle':
         match.shuffle(team);
         return this.sendState(live, team);
@@ -263,7 +268,7 @@ export class GameManager {
 
   private stateMessage(live: Live, team: Team) {
     const opp = live.players[this.opponent(team)];
-    return { type: 'state', matchId: live.id, opponent: opp, view: live.match.viewFor(team) };
+    return { type: 'state', matchId: live.id, opponent: { ...opp, connected: this.conns.has(opp.id) }, view: live.match.viewFor(team) };
   }
   private sendState(live: Live, team: Team) {
     this.sendTo(live.players[team].id, this.stateMessage(live, team));
