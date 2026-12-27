@@ -6,6 +6,8 @@ var halo := MeshInstance3D.new()
 var last_phase := -1
 const Models := preload("res://scenes/board/three_d/miniatures.gd")
 const Board := preload("res://scenes/board/three_d/board_3d.gd")
+const DragTrail := preload("res://scenes/board/three_d/drag_trail.gd")
+var trail := DragTrail.new()
 @onready var stage: SubViewport = $Map/Stage
 @onready var camera: Camera3D = $Map/Stage/Scene/Camera
 @onready var units: Node3D = $Map/Stage/Scene/Units
@@ -38,6 +40,7 @@ func _ready() -> void:
 	halo.mesh = ring
 	halo.visible = false
 	units.add_child(halo)
+	units.add_child(trail)
 	$Map/Stage/Scene/Sun.directional_shadow_max_distance = 52.0
 	stage.transparent_bg = true
 	$Map.texture = stage.get_texture()
@@ -232,6 +235,11 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 	var original := rig.focus
 	var initial := rig.amount
 	var local_turn := GameManager.turn == GameManager.BLUE
+	# Movimento normal: a peça é arrastada rente ao chão e deixa poeira e marcas.
+	# A troca do posicionamento segue em arco, por cima das outras peças.
+	var hop := 0.29 if curved else 0.0
+	if not curved:
+		trail.begin(start)
 	if tracking:
 		rig.begin_tracking()
 		if initial == 0 or not local_turn:
@@ -239,7 +247,11 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 	var update := func(elapsed: float) -> void:
 		var t := smoothstep(ramp * 0.65, total - ramp * 0.65, elapsed)
 		var lift := sin(PI * t)
-		view.position = start.lerp(end, t) + (side + Vector3.UP * 0.29) * lift
+		view.position = start.lerp(end, t) + (side + Vector3.UP * hop) * lift
+		if not curved:
+			trail.follow(view.position, t > 0.0 and t < 1.0)
+			if elapsed >= total:
+				trail.finish()
 		queue_redraw()
 		if tracking and follow_moves:
 			var enter := smoothstep(0.0, ramp, elapsed)
@@ -258,6 +270,7 @@ func _slide(view: MeshInstance3D, end: Vector3, duration: float, curved: bool, a
 func refresh() -> void:
 	if motion and motion.is_running():
 		motion.kill()
+	trail.finish()
 	_frame_piece(Vector2.ZERO, 0.0)
 	var game := GameManager
 	if last_phase != game.phase:
