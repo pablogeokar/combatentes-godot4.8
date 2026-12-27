@@ -43,11 +43,39 @@ func run() -> void:
 			check(tag.visible and tag.text == "%s · %s" % [piece.badge, piece.name], "identificação do combatente")
 			check(board.get_global_rect().encloses(tag.get_global_rect()), "patente dentro da área do jogo")
 		check(not duel.tags[0].get_rect().intersects(duel.tags[1].get_rect()), "patentes separadas")
-		duel.timeline.custom_step(0.4)
+		duel.timeline.custom_step(0.2)
+		check(duel.fighters[0].view.position.distance_to(duel.fighters[1].view.position) >= 0.714, "bases separadas no golpe")
+		for fighter in duel.fighters:
+			check(fighter.tip().is_finite(), "posição válida da arma")
+		if pair[1] in [P.BOMB, P.FLAG]:
+			check(duel.effect.lines.is_empty(), "sem disparos na bomba ou bandeira")
+		elif pair[0] == P.SERGEANT:
+			check(duel.effect.lines.size() == 12, "três clarões e três rastros por sargento no empate")
+		else:
+			check(not duel.effect.lines.is_empty(), "rastro do ataque")
+		if pair == [P.SPY,P.MARSHAL]:
+			check(duel.fighters[0].attacking and not duel.fighters[1].attacking, "marechal em guarda contra o espião")
+		duel.timeline.custom_step(0.2)
 		check(duel.struck and duel.effect.get_viewport() == board.stage,"impacto no tabuleiro")
 		var result: Dictionary = game.pending
 		check(caption.visible and caption.text == result.message and duel.vignette.get_shader_parameter("show_result"), "rodapé mostra apenas o resultado")
-		duel.timeline.custom_step(1.4)
+		var arena: Node3D = duel.arena
+		check(arena.visible and arena.get_parent() == board.units, "arena ativa no impacto")
+		check(not board.trail.dust.visible, "sem poeira residual ao pular movimento")
+		duel.timeline.custom_step(0.25)
+		for fighter in duel.fighters:
+			if fighter.lost:
+				check(fighter.view.material_override == fighter.ghost and fighter.view.position.y > 0, "fantasma se eleva")
+				check(fighter.smoke.visible, "fumaça acompanha a transformação")
+			else:
+				check(fighter.view.material_override == fighter.solid and not fighter.smoke, "vencedor permanece sólido")
+		duel.timeline.custom_step(0.99)
+		check(not arena.visible, "arena recolhida no retorno")
+		for fighter in duel.fighters:
+			if fighter.lost:
+				check(not fighter.smoke.visible, "fumaça dissipada")
+		duel.timeline.custom_step(0.16)
+		check(arena.is_queued_for_deletion(), "remove arena ao terminar")
 		check(duel.tags.is_empty(), "remove identificações após o combate")
 		check(not duel.visible and not game.board.grid.has(FROM),"fim do combate")
 		check(game.board.grid.get(TO) == result.winner,"sobrevivente ou empate")
@@ -59,9 +87,12 @@ func run() -> void:
 	game.start()
 	game.request_move(FROM,TO)
 	board.motion.custom_step(2.0)
-	duel.timeline.custom_step(0.65)
+	duel.timeline.custom_step(1.46)
+	var interrupted_smoke: MeshInstance3D = duel.fighters[1].smoke
+	var interrupted_arena: Node3D = duel.arena
 	game.reset()
 	await process_frame
+	check(not is_instance_valid(interrupted_smoke) and not is_instance_valid(interrupted_arena), "limpa fumaça e arena ao interromper")
 	check(duel.tags.is_empty() and not duel.visible and not duel.timeline.is_valid(),"interrompe animação ao reiniciar")
 	for view in board.views.values():
 		check(view.material_override == null and is_zero_approx(view.position.y),"restaura miniatura")

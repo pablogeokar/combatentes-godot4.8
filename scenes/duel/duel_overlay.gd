@@ -26,6 +26,7 @@ var side: Vector3
 var blockers: Array[MeshInstance3D] = []
 var follow: bool
 var struck := false
+var burst_shots := 0
 var vignette := ShaderMaterial.new()
 
 func fit_screen(area: Rect2, compact: bool) -> void:
@@ -51,6 +52,7 @@ func _ready() -> void:
 func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	outcome = result
 	struck = false
+	burst_shots = 0
 	follow = board.follow_moves
 	start = board.camera.transform
 	board.rig.stop()
@@ -73,6 +75,7 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	fighters.append(Fighter.new(a,attacker,board.models.castings[attacker.special_type],axis,result.winner != attacker))
 	fighters.append(Fighter.new(b,defender,board.models.castings[defender.special_type],-axis,result.winner != defender))
 	for fighter in fighters:
+		fighter.attacking = (not fighter.lost or result.tie) and not result.flag_captured
 		tags.append(_rank_tag(fighter.piece))
 	var blast: bool = defender.special_type == P.BOMB and not result.bomb_disarmed
 	var point := center if result.tie else (b.position if result.winner == attacker else a.position) + Vector3.UP * 0.51
@@ -83,8 +86,8 @@ func play(attacker: PieceData, defender: PieceData, result: Dictionary) -> void:
 	effect.setup(point,blast,Color("52ffce") if result.bomb_disarmed else Color("ffb342"))
 	if not result.flag_captured and defender.special_type != P.BOMB:
 		for fighter in fighters:
-			if not fighter.lost or result.tie:
-				effect.weapon(fighter.piece.special_type,fighter.origin,fighter.origin + fighter.direction * 0.96)
+			if fighter.attacking:
+				effect.weapon(fighter, fighter.origin + fighter.direction * 0.96, IMPACT)
 	$Caption.hide()
 	vignette.set_shader_parameter("show_result", false)
 	show()
@@ -113,10 +116,16 @@ func _frame(t: float) -> void:
 				$Clash.play()
 			else:
 				$Shot.play()
+				if lead.special_type == P.SERGEANT:
+					burst_shots = 1
 		$Caption.text = outcome.message
 		$Caption.modulate = Color("ffda85")
 		$Caption.show()
 		vignette.set_shader_parameter("show_result", true)
+	if burst_shots in [1,2] and t >= IMPACT + burst_shots * Fighter.BURST:
+		if t < IMPACT + (burst_shots + 1) * Fighter.BURST:
+			$Shot.play()
+		burst_shots += 1
 	for fighter in fighters:
 		fighter.pose(t,IMPACT,outcome.flag_captured,outcome.bomb_disarmed)
 	var survivor := fighters[0]
